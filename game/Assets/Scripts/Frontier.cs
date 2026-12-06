@@ -1,6 +1,6 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using System.Collections.Generic;
+using System.Collections;
 
 namespace Astralis
 {
@@ -11,6 +11,7 @@ namespace Astralis
         Transform avatar, target, sword;
         Camera view;
         Material ground, stone, grass, pale, steel, enemyMat, water;
+        float arrival;
         float yaw=35,pitch=18,vertical,attack,hitCooldown,enemyAttack,health=100,enemyHealth=100;
         bool paused, dead, struck, enemyAlive=true;
         Vector3 spawn;
@@ -72,6 +73,16 @@ namespace Astralis
             view=new GameObject("Third-person camera").AddComponent<Camera>();view.tag="MainCamera";view.clearFlags=CameraClearFlags.SolidColor;view.backgroundColor=RenderSettings.fogColor;view.fieldOfView=65;view.farClipPlane=260;
             view.gameObject.AddComponent<AudioListener>();
             Cursor.lockState=CursorLockMode.Locked;Cursor.visible=false;
+            arrival=Time.unscaledTime;
+        }
+        IEnumerator Start()
+        {
+            if(!BootSequence.IsSmoke)yield break;
+            yield return null;
+            yield return null;
+            bool ok=player!=null&&view!=null&&avatar!=null&&target!=null&&GameObject.Find("Terrain").GetComponent<MeshCollider>()!=null;
+            Debug.Log(ok?"ASTRALIS_WORLD_READY":"ASTRALIS_WORLD_FAILED");
+            Application.Quit(ok?0:12);
         }
         void BuildTerrain()
         {
@@ -87,6 +98,7 @@ namespace Astralis
         }
         void Update()
         {
+            if(BootSequence.IsSmoke)return;
             if(Input.GetKeyDown(KeyCode.Escape)){paused=!paused;Cursor.lockState=paused?CursorLockMode.None:CursorLockMode.Locked;Cursor.visible=paused;}
             if(paused)return;
             if(dead){if(Input.GetKeyDown(KeyCode.R)){SceneManager.LoadScene("Frontier");}return;}
@@ -131,6 +143,14 @@ namespace Astralis
                 if(GUI.Button(new Rect(x+30,y+35,200,35),"Resume")){paused=false;Cursor.lockState=CursorLockMode.Locked;Cursor.visible=false;}
                 if(GUI.Button(new Rect(x+30,y+78,200,35),"Main menu"))SceneManager.LoadScene("Boot");
                 if(GUI.Button(new Rect(x+30,y+121,200,35),"Exit"))Application.Quit();
+            }
+            float black=1-Mathf.SmoothStep(0,1,Mathf.Clamp01((Time.unscaledTime-arrival)/.8f));
+            if(black>0)
+            {
+                Color previous=GUI.color;
+                GUI.color=new Color(0,0,0,black);
+                GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture);
+                GUI.color=previous;
             }
         }
     }
