@@ -1,0 +1,11 @@
+{
+  "ID": "59c61ccefa984587af7b9dbe5d786a04",
+  "TypeName": "FlaxEditor.Content.Settings.WindowsPlatformSettings",
+  "EngineBuild": 6705,
+  "Data": {
+    "ScreenWidth": 1280,
+    "ScreenHeight": 720,
+    "SupportDirectX11": true,
+    "SupportDirectX12": true
+  }
+}
