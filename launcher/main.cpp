@@ -19,7 +19,7 @@
 namespace fs=std::filesystem;
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Callback;
-static constexpr wchar_t VERSION[]=L"0.4.0";
+static constexpr wchar_t VERSION[]=L"0.4.1";
 static constexpr wchar_t ORIGIN[]=L"https://astralis.local/";
 static constexpr UINT TRAYMSG=WM_APP+10,SHOWMSG=WM_APP+11;
 static UINT taskbarCreated=0;
@@ -37,6 +37,7 @@ static unsigned failures=0;
 static int exitCode=0,limit=0;
 static ULONGLONG nextPoll=0,deadline=0;
 static std::wstring state=L"checking",headline=L"CONNECTING",detail=L"Initializing release channel",operation,available,notes,newsTitle,newsNotes,phase,previousState,previousHeadline,previousDetail,lastJson,lastAutoKey;
+static std::wstring gameVersion,installedGame;
 static long long received=0,total=0,rate=0,eta=-1,updateSize=0;
 static int percent=0,previousPercent=0;
 static std::wstring quote(const std::wstring& s){return L"\""+s+L"\"";}
@@ -71,7 +72,7 @@ static void post(const std::wstring& s){if(web&&uiReady&&!suspended&&!suspendPen
 static void toast(const std::wstring& s){post(L"{\"type\":\"toast\",\"text\":"+json(s)+L"}");}
 static void sync(){
  if(!uiReady||!web||suspended||suspendPending)return;
- std::wstring j=L"{\"version\":"+json(VERSION)+L",\"state\":"+json(state)+L",\"headline\":"+json(headline)+L",\"detail\":"+json(detail)+L",\"operation\":"+json(operation)+L",\"available\":"+json(available)+L",\"updateNotes\":"+json(notes)+L",\"newsTitle\":"+json(newsTitle)+L",\"newsNotes\":"+json(newsNotes)+L",\"phase\":"+json(phase)+L",\"root\":"+json(root.wstring())+L",\"busy\":"+booljson(child!=nullptr)+L",\"startup\":"+booljson(startup)+L",\"tray\":"+booljson(tray)+L",\"auto\":"+booljson(autoUpdate)+L",\"limit\":"+std::to_wstring(limit)+L",\"percent\":"+std::to_wstring(percent)+L",\"received\":"+std::to_wstring(received)+L",\"total\":"+std::to_wstring(total)+L",\"rate\":"+std::to_wstring(rate)+L",\"eta\":"+std::to_wstring(eta)+L",\"updateSize\":"+std::to_wstring(updateSize)+L",\"notifications\":"+booljson(notifications)+L",\"autoLauncher\":"+booljson(autoLauncher)+L",\"gameRunning\":"+booljson(gameRunning)+L",\"visible\":"+booljson(uiVisible)+L",\"nextCheck\":"+std::to_wstring(nextPoll>GetTickCount64()?(nextPoll-GetTickCount64())/1000:0)+L"}";
+ std::wstring j=L"{\"version\":"+json(VERSION)+L",\"state\":"+json(state)+L",\"headline\":"+json(headline)+L",\"detail\":"+json(detail)+L",\"operation\":"+json(operation)+L",\"available\":"+json(available)+L",\"updateNotes\":"+json(notes)+L",\"newsTitle\":"+json(newsTitle)+L",\"newsNotes\":"+json(newsNotes)+L",\"phase\":"+json(phase)+L",\"root\":"+json(root.wstring())+L",\"busy\":"+booljson(child!=nullptr)+L",\"startup\":"+booljson(startup)+L",\"tray\":"+booljson(tray)+L",\"auto\":"+booljson(autoUpdate)+L",\"limit\":"+std::to_wstring(limit)+L",\"percent\":"+std::to_wstring(percent)+L",\"received\":"+std::to_wstring(received)+L",\"total\":"+std::to_wstring(total)+L",\"rate\":"+std::to_wstring(rate)+L",\"eta\":"+std::to_wstring(eta)+L",\"updateSize\":"+std::to_wstring(updateSize)+L",\"notifications\":"+booljson(notifications)+L",\"autoLauncher\":"+booljson(autoLauncher)+L",\"gameRunning\":"+booljson(gameRunning)+L",\"visible\":"+booljson(uiVisible)+L",\"gameVersion\":"+json(gameVersion)+L",\"installedGame\":"+json(installedGame)+L",\"nextCheck\":"+std::to_wstring(nextPoll>GetTickCount64()?(nextPoll-GetTickCount64())/1000:0)+L"}";
  if(j!=lastJson){lastJson=j;post(j);}
 }
 static void error(const std::wstring& s){state=L"error";headline=L"OPERATION FAILED";detail=s;percent=0;log(s);sync();}
@@ -162,8 +163,9 @@ static void refresh(){
  auto oldAvailable=available;
  std::ifstream f(status,std::ios::binary);
  if(f){
-  auto s=utfline(f),pc=utfline(f),h=utfline(f),d=utfline(f),av=utfline(f),nt=utfline(f),ns=utfline(f),un=utfline(f),us=utfline(f),rb=utfline(f),tb=utfline(f),rt=utfline(f),et=utfline(f),ph=utfline(f);
+  auto s=utfline(f),pc=utfline(f),h=utfline(f),d=utfline(f),av=utfline(f),nt=utfline(f),ns=utfline(f),un=utfline(f),us=utfline(f),rb=utfline(f),tb=utfline(f),rt=utfline(f),et=utfline(f),ph=utfline(f),gv=utfline(f),iv=utfline(f);
   if(!s.empty()&&!h.empty()){
+   if(gv!=L"?")gameVersion=gv;if(iv!=L"?")installedGame=iv;
    if(av!=L"?"){available=av;notes=un;updateSize=integer(us);}
    if(!nt.empty()){newsTitle=nt;newsNotes=ns;}
    if(!(operation==L"Poll"&&s==L"busy")){state=s;headline=h;detail=d;percent=(int)std::clamp(integer(pc),0LL,100LL);received=integer(rb);total=integer(tb);rate=integer(rt);eta=integer(et,-1);phase=ph;}
