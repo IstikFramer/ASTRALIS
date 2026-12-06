@@ -2,18 +2,21 @@
 
 Native Windows x64 launcher for the upcoming anime action RPG.
 
-## Launcher 0.3.0 — Reimagined
+## Launcher 0.4.0 — Live Client
 
 - C++17 / Win32 / Microsoft Edge WebView2 with packaged local HTML, CSS and JavaScript. No remote page can issue native bridge commands.
-- Russian and English UI, compact navigation, animated scenery, optional local video background, news and update notes.
-- Automatic update polling every minute, including while minimized and when configured to stay in the tray.
-- In-client update dialog, real downloaded bytes, rate, ETA and configurable download speed limit.
-- Launcher update downloads are verified against the GitHub release asset digest; a separate helper waits for exit, runs the installer silently, validates the requested version and starts the client again. It backs up and attempts to restore application files if installation or startup checks fail.
-- Existing launcher 0.2.1 still uses its visible installer when upgrading to 0.3.0. Subsequent upgrades from 0.3.0 use the silent helper.
-- Optional startup with Windows, tray behavior, game directory, game repair, cache cleanup and logs.
-- The game is not yet released. The Play button remains disabled until a real game is published.
+- Resident tray mode is enabled by default; close the window to keep polling. Use the tray context menu to exit completely. Optional Windows startup opens the client in the tray.
+- Hidden/minimized WebView2 rendering is suspended where supported; the native updater remains active. Polling is normally every 60 seconds with backoff after failures.
+- Windows tray notifications, opt-in automatic launcher and game updates, silent installer helper, restart and application-file backup.
+- Downloads display measured bytes, speed, ETA and configurable speed limit. Release digests are validated before launching the installer. Game processes started by the launcher are tracked to prevent patching while playing.
+- Two locally generated 24 FPS cinematic camera loops from licensed landscape stills, fallback images and original procedural ambient music (off by default). These are not hand-animated 3D scenes.
+- Russian and English UI, news, logs, cache cleanup and graphics/media controls.
 
 [Launcher releases](https://github.com/IstikFramer/ASTRALIS/releases)
+
+## Game
+
+See [Game 0.1.0 specification](docs/GAME-0.1.md). No playable game has been published yet. Unity activation and the initial Windows build must be validated before production.
 
 ## Background art
 
@@ -21,11 +24,11 @@ Temporary, non-canonical artwork by David Revoy (displayed with ordinary CSS ove
 - [Episode 38 The Healer landscape](https://www.peppercarrot.com/en/viewer/wallpapers__2023-04-26_Episode-38-The-Healer-landscape_by-David-Revoy.html)
 - [Point of View](https://www.peppercarrot.com/en/viewer/wallpapers__2022-12-18_Point-of-View_by-David-Revoy.html)
 
-Both are [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) as stated by the author. Artwork credit is visible in the launcher. These scenes are animated stills; the UI also accepts a locally bundled `ui/background.mp4` if supplied in a future release. No video asset is included in 0.3.0.
+Both are [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) as stated by the author. Artwork credit is visible in the launcher. CI creates two local looping MP4 camera animations from these stills. The underlying artwork is credited in the UI. The generated ambient track is original procedural audio.
 
 ## CI
 
-GitHub Actions restores a pinned WebView2 SDK, downloads and verifies the artwork files and signed Microsoft runtime bootstrapper, compiles the native host, smoke-tests the actual WebView2 UI, runs game-updater tests, builds and tests the installer, tests silent upgrade and failure rollback, then publishes release assets. Post-publication tests verify the public release upgrade and streamed download.
+GitHub Actions restores a pinned WebView2 SDK, downloads and verifies the artwork files and signed Microsoft runtime bootstrapper, compiles the native host, smoke-tests the actual WebView2 UI, tests background WebView2 suspension, runs game-updater tests, builds and tests the installer, tests silent upgrade and failure rollback, then publishes release assets. Post-publication tests verify the public release upgrade and streamed download.
 
 ## Future game release
 
