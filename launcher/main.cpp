@@ -2,229 +2,230 @@
 #define _UNICODE
 #define NOMINMAX
 #include <windows.h>
-#include <gdiplus.h>
 #include <shlobj.h>
 #include <shellapi.h>
+#include <dwmapi.h>
+#include <wrl.h>
+#include <WebView2.h>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
-#include <cmath>
 #include <algorithm>
 #include <memory>
-using namespace Gdiplus;
+#include <cwctype>
 namespace fs=std::filesystem;
-static HWND win;
-static ULONG_PTR token;
-static std::unique_ptr<Image> hero;
-static std::unique_ptr<Bitmap> frame;
-static std::wstring launcherAvailable, operation, beforeState, beforeHeadline, beforeDetail;
-static int beforePercent=0;
-static ULONGLONG nextPoll=0;
-static float mouseX=600,mouseY=350,panX=0,panY=0;
-static bool reducedMotion=false;
+using Microsoft::WRL::ComPtr;
+using Microsoft::WRL::Callback;
+static constexpr wchar_t VERSION[]=L"0.3.0";
+static constexpr wchar_t ORIGIN[]=L"https://astralis.local/";
+static constexpr UINT TRAYMSG=WM_APP+10;
+static HWND win=nullptr;
+static HANDLE child=nullptr,instanceMutex=nullptr;
+static HMODULE loader=nullptr;
+static ComPtr<ICoreWebView2Controller> controller;
+static ComPtr<ICoreWebView2> web;
 static fs::path home,root,local,status;
-static HANDLE child=nullptr;
-static std::wstring state=L"checking",headline=L"CONNECTING",detail=L"Initializing release channel";
-static int percent=0, hover=-1;
-static bool settings=false;
-static float elapsed=0;
-static constexpr int W=1200,H=700;
-static constexpr wchar_t VERSION[]=L"0.2.1";
+static bool smoke=false,uiReady=false,tray=false,autoUpdate=false,startup=false,trayAdded=false,quitting=false;
+static int exitCode=0,limit=0;
+static ULONGLONG nextPoll=0,deadline=0;
+static std::wstring state=L"checking",headline=L"CONNECTING",detail=L"Initializing release channel",operation,available,notes,newsTitle,newsNotes,phase,previousState,previousHeadline,previousDetail,lastJson,lastAutoKey;
+static long long received=0,total=0,rate=0,eta=-1,updateSize=0;
+static int percent=0,previousPercent=0;
 static std::wstring quote(const std::wstring& s){return L"\""+s+L"\"";}
 static std::wstring widen(const std::string& s){
- if(s.empty()) return {};
- int n=MultiByteToWideChar(CP_UTF8,0,s.data(),(int)s.size(),nullptr,0);
- std::wstring w(n,L' ');if(n)MultiByteToWideChar(CP_UTF8,0,s.data(),(int)s.size(),w.data(),n);
- return w;
+ if(s.empty())return {};int n=MultiByteToWideChar(CP_UTF8,0,s.data(),(int)s.size(),nullptr,0);
+ std::wstring out(n,L' ');if(n)MultiByteToWideChar(CP_UTF8,0,s.data(),(int)s.size(),out.data(),n);return out;
 }
-static std::wstring utfline(std::ifstream& f){std::string x;std::getline(f,x);if(!x.empty()&&x.back()=='\r')x.pop_back();return widen(x);}
+static std::string narrow(const std::wstring& s){
+ if(s.empty())return {};int n=WideCharToMultiByte(CP_UTF8,0,s.data(),(int)s.size(),nullptr,0,nullptr,nullptr);
+ std::string out(n,' ');if(n)WideCharToMultiByte(CP_UTF8,0,s.data(),(int)s.size(),out.data(),n,nullptr,nullptr);return out;
+}
+static std::wstring readText(const fs::path& p){std::ifstream f(p,std::ios::binary);if(!f)return {};return widen(std::string(std::istreambuf_iterator<char>(f),{}));}
+static void writeText(const fs::path& p,const std::wstring& s){std::ofstream f(p,std::ios::binary|std::ios::trunc);f<<narrow(s);}
+static std::wstring utfline(std::ifstream& f){std::string s;std::getline(f,s);if(!s.empty()&&s.back()=='\r')s.pop_back();return widen(s);}
+static long long integer(const std::wstring& s,long long fallback=0){try{return std::stoll(s);}catch(...){return fallback;}}
+static std::wstring json(const std::wstring& s){
+ std::wstring out=L"\"";for(wchar_t c:s){switch(c){case L'\\':out+=L"\\\\";break;case L'"':out+=L"\\\"";break;case L'\n':out+=L"\\n";break;case L'\r':out+=L"\\r";break;case L'\t':out+=L"\\t";break;default:if(c<32)out+=L' ';else out+=c;}}return out+L"\"";
+}
+static std::wstring booljson(bool v){return v?L"true":L"false";}
+static bool exists(const fs::path& p){std::error_code e;return fs::exists(p,e);}
 static void config(){
  wchar_t b[32768];GetModuleFileNameW(nullptr,b,32768);home=fs::path(b).parent_path();
  PWSTR p=nullptr;if(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&p))){local=fs::path(p)/L"ASTRALIS";CoTaskMemFree(p);}else local=home/L"UserData";
+ if(smoke)local=fs::temp_directory_path()/(L"AstralisSmoke-"+std::to_wstring(GetCurrentProcessId()));
  fs::create_directories(local);root=local/L"Game";status=local/L"status.txt";
- reducedMotion=fs::exists(local/L"reduce-motion");
+ auto saved=readText(local/L"folder.txt");if(!saved.empty()&&fs::path(saved).is_absolute())root=saved;
+ tray=exists(local/L"tray");autoUpdate=exists(local/L"auto-update");limit=(int)std::clamp(integer(readText(local/L"download-limit.txt")),0LL,1000LL);
+ HKEY key=nullptr;if(RegOpenKeyExW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",0,KEY_QUERY_VALUE,&key)==ERROR_SUCCESS){startup=RegQueryValueExW(key,L"ASTRALIS",nullptr,nullptr,nullptr,nullptr)==ERROR_SUCCESS;RegCloseKey(key);}
 }
-static void setError(const std::wstring& text){state=L"error";headline=L"OPERATION FAILED";detail=text;percent=0;}
+static void log(const std::wstring& s){std::ofstream f(local/L"launcher.log",std::ios::binary|std::ios::app);f<<narrow(s)<<"\n";}
+static void post(const std::wstring& s){if(web&&uiReady)web->PostWebMessageAsJson(s.c_str());}
+static void toast(const std::wstring& s){post(L"{\"type\":\"toast\",\"text\":"+json(s)+L"}");}
+static void sync(){
+ if(!uiReady||!web)return;
+ std::wstring j=L"{\"version\":"+json(VERSION)+L",\"state\":"+json(state)+L",\"headline\":"+json(headline)+L",\"detail\":"+json(detail)+L",\"operation\":"+json(operation)+L",\"available\":"+json(available)+L",\"updateNotes\":"+json(notes)+L",\"newsTitle\":"+json(newsTitle)+L",\"newsNotes\":"+json(newsNotes)+L",\"phase\":"+json(phase)+L",\"root\":"+json(root.wstring())+L",\"busy\":"+booljson(child!=nullptr)+L",\"startup\":"+booljson(startup)+L",\"tray\":"+booljson(tray)+L",\"auto\":"+booljson(autoUpdate)+L",\"limit\":"+std::to_wstring(limit)+L",\"percent\":"+std::to_wstring(percent)+L",\"received\":"+std::to_wstring(received)+L",\"total\":"+std::to_wstring(total)+L",\"rate\":"+std::to_wstring(rate)+L",\"eta\":"+std::to_wstring(eta)+L",\"updateSize\":"+std::to_wstring(updateSize)+L"}";
+ if(j!=lastJson){lastJson=j;post(j);}
+}
+static void error(const std::wstring& s){state=L"error";headline=L"OPERATION FAILED";detail=s;percent=0;log(s);sync();}
+static std::wstring psPath(){wchar_t b[MAX_PATH];GetSystemDirectoryW(b,MAX_PATH);return (fs::path(b)/L"WindowsPowerShell"/L"v1.0"/L"powershell.exe").wstring();}
+static HANDLE spawn(const std::wstring& exe,std::wstring args,DWORD flags=CREATE_NO_WINDOW){
+ STARTUPINFOW si{};si.cb=sizeof(si);PROCESS_INFORMATION pi{};std::wstring cmd=quote(exe)+L" "+args;
+ if(!CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,flags,nullptr,home.c_str(),&si,&pi))return nullptr;
+ CloseHandle(pi.hThread);return pi.hProcess;
+}
 static void start(const wchar_t* mode){
- if(child)return;
- std::error_code ec;fs::remove(status,ec);
- operation=mode;beforeState=state;beforeHeadline=headline;beforeDetail=detail;beforePercent=percent;
- if(operation!=L"Poll"){state=L"busy";headline=L"CONNECTING";detail=L"Contacting GitHub release channel...";percent=0;}
- wchar_t sys[MAX_PATH];GetSystemDirectoryW(sys,MAX_PATH);
- auto ps=fs::path(sys)/L"WindowsPowerShell"/L"v1.0"/L"powershell.exe";
- std::wstring cmd=quote(ps.wstring())+L" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "+quote((home/L"updater.ps1").wstring())+L" -Mode "+mode+L" -Root "+quote(root.wstring())+L" -Status "+quote(status.wstring())+L" -LauncherVersion "+VERSION;
- STARTUPINFOW si{};si.cb=sizeof(si);PROCESS_INFORMATION pi{};
- if(!CreateProcessW(ps.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,home.c_str(),&si,&pi)){setError(L"Cannot start update service.");return;}
- CloseHandle(pi.hThread);child=pi.hProcess;
+ if(child||quitting)return;
+ std::error_code ec;fs::remove(status,ec);operation=mode;previousState=state;previousHeadline=headline;previousDetail=detail;previousPercent=percent;
+ if(operation!=L"Poll"){state=L"busy";headline=L"CONNECTING";detail=L"Contacting GitHub...";percent=0;received=total=rate=0;eta=-1;phase=L"connect";}
+ auto args=L"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "+quote((home/L"updater.ps1").wstring())+L" -Mode "+mode+L" -Root "+quote(root.wstring())+L" -Status "+quote(status.wstring())+L" -LauncherVersion "+VERSION+L" -LimitMB "+std::to_wstring(limit);
+ child=spawn(psPath(),args);
+ if(!child){error(L"Cannot start update service.");nextPoll=GetTickCount64()+60000;}
+ sync();
+}
+static void setFlag(const wchar_t* name,bool val){std::error_code e;if(val)writeText(local/name,L"1");else fs::remove(local/name,e);}
+static void setStartup(bool on){
+ HKEY key=nullptr;LSTATUS r=RegCreateKeyExW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",0,nullptr,0,KEY_SET_VALUE,nullptr,&key,nullptr);
+ if(r==ERROR_SUCCESS){if(on){auto value=quote((home/L"ASTRALIS_Launcher.exe").wstring());r=RegSetValueExW(key,L"ASTRALIS",0,REG_SZ,(const BYTE*)value.c_str(),(DWORD)((value.size()+1)*sizeof(wchar_t)));}else{r=RegDeleteValueW(key,L"ASTRALIS");if(r==ERROR_FILE_NOT_FOUND)r=ERROR_SUCCESS;}RegCloseKey(key);}
+ if(r==ERROR_SUCCESS)startup=on;else toast(L"Could not change Windows startup setting.");sync();
+}
+static void showWindow(){ShowWindow(win,SW_RESTORE);SetForegroundWindow(win);if(controller)controller->put_IsVisible(TRUE);}
+static void trayIcon(bool add){
+ NOTIFYICONDATAW n{};n.cbSize=sizeof(n);n.hWnd=win;n.uID=1;
+ if(add&&!trayAdded){n.uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP;n.uCallbackMessage=TRAYMSG;n.hIcon=LoadIconW(nullptr,IDI_APPLICATION);wcscpy_s(n.szTip,L"ASTRALIS Launcher");trayAdded=Shell_NotifyIconW(NIM_ADD,&n)!=FALSE;}
+ if(!add&&trayAdded){Shell_NotifyIconW(NIM_DELETE,&n);trayAdded=false;}
+}
+static void notifyUpdate(){
+ FLASHWINFO fi{sizeof(fi),win,FLASHW_TRAY,3,0};FlashWindowEx(&fi);
+ if(!IsWindowVisible(win)||IsIconic(win))showWindow();
+}
+static void silentUpgrade(const fs::path& installer){
+ // The updater only emits this state after a pinned release digest and size check.
+ if(installer.parent_path()!=local||installer.extension()!=L".exe"||installer.filename().wstring().rfind(L"launcher-",0)!=0){error(L"Invalid verified installer path.");return;}
+ try{
+  auto dir=local/(L"apply-"+std::to_wstring(GetCurrentProcessId()));fs::create_directories(dir);
+  auto helper=dir/L"apply-update.ps1";fs::copy_file(home/L"apply-update.ps1",helper,fs::copy_options::overwrite_existing);
+  auto args=L"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "+quote(helper.wstring())+L" -Installer "+quote(installer.wstring())+L" -InstallDirectory "+quote(home.wstring())+L" -WaitPid "+std::to_wstring(GetCurrentProcessId())+L" -LogDirectory "+quote(local.wstring());
+  HANDLE h=spawn(psPath(),args,CREATE_NO_WINDOW|CREATE_NEW_PROCESS_GROUP);
+  if(!h){error(L"Unable to start silent installer.");return;}CloseHandle(h);
+  quitting=true;DestroyWindow(win);
+ }catch(...){error(L"Unable to prepare launcher update.");}
 }
 static void refresh(){
  if(!child)return;
- std::ifstream in(status,std::ios::binary);
- if(in){
-  auto s=utfline(in),pc=utfline(in),h=utfline(in),d=utfline(in),lv=utfline(in);
+ auto oldAvailable=available;
+ std::ifstream f(status,std::ios::binary);
+ if(f){
+  auto s=utfline(f),pc=utfline(f),h=utfline(f),d=utfline(f),av=utfline(f),nt=utfline(f),ns=utfline(f),un=utfline(f),us=utfline(f),rb=utfline(f),tb=utfline(f),rt=utfline(f),et=utfline(f),ph=utfline(f);
   if(!s.empty()&&!h.empty()){
-   if(lv!=L"?")launcherAvailable=lv;
-   if(!(operation==L"Poll"&&s==L"busy")){state=s;headline=h;detail=d;try{percent=std::clamp(std::stoi(pc),0,100);}catch(...){}}
+   if(av!=L"?"){available=av;notes=un;updateSize=integer(us);}
+   if(!nt.empty()){newsTitle=nt;newsNotes=ns;}
+   if(!(operation==L"Poll"&&s==L"busy")){state=s;headline=h;detail=d;percent=(int)std::clamp(integer(pc),0LL,100LL);received=integer(rb);total=integer(tb);rate=integer(rt);eta=integer(et,-1);phase=ph;}
   }
-  in.close();
+  f.close();
  }
+ if(!available.empty()&&available!=oldAvailable&&operation!=L"LauncherInstall")notifyUpdate();
  if(WaitForSingleObject(child,0)==WAIT_OBJECT_0){
-  DWORD code=0;GetExitCodeProcess(child,&code);CloseHandle(child);child=nullptr;
-  nextPoll=GetTickCount64()+60000;
-  if(operation==L"Poll"&&code!=0){state=beforeState;headline=beforeHeadline;detail=beforeDetail;percent=beforePercent;}
-  else if(state==L"busy"||state==L"checking"||(code!=0&&state!=L"error"))setError(L"Update service stopped. Check again.");
-  if((state==L"update"||state==L"install")&&(beforeState!=state||beforeDetail!=detail)){FLASHWINFO fi{sizeof(fi),win,FLASHW_TRAY,3,0};FlashWindowEx(&fi);}
-  if(state==L"launcher_restart"&&code==0){
-   auto path=fs::path(detail);
-   auto rc=(INT_PTR)ShellExecuteW(win,L"open",path.c_str(),nullptr,path.parent_path().c_str(),SW_SHOWNORMAL);
-   if(rc>32){DestroyWindow(win);return;}setError(L"Could not open the verified launcher installer.");
-  }
+  DWORD code=0;GetExitCodeProcess(child,&code);CloseHandle(child);child=nullptr;nextPoll=GetTickCount64()+60000;
+  if(operation==L"Poll"&&code!=0){state=previousState;headline=previousHeadline;detail=previousDetail;percent=previousPercent;}
+  else if(state==L"busy"||state==L"checking"||(code!=0&&state!=L"error"))error(L"Update service stopped. Check again.");
+  if(state==L"launcher_restart"&&code==0&&operation==L"LauncherInstall"){sync();silentUpgrade(fs::path(detail));return;}
+  if(autoUpdate&&state==L"update"&&operation!=L"Install"&&lastAutoKey!=detail){lastAutoKey=detail;start(L"Install");return;}
  }
+ sync();
 }
+static void openFolder(const fs::path& p){std::error_code e;fs::create_directories(p,e);ShellExecuteW(win,L"open",p.c_str(),nullptr,nullptr,SW_SHOWNORMAL);}
 static void chooseFolder(){
- if(child)return;
- IFileDialog* dlg=nullptr;
- if(FAILED(CoCreateInstance(CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&dlg))))return;
- DWORD options=0;dlg->GetOptions(&options);dlg->SetOptions(options|FOS_PICKFOLDERS|FOS_FORCEFILESYSTEM);
- dlg->SetTitle(L"Select parent folder for ASTRALIS game");
- if(SUCCEEDED(dlg->Show(win))){
-  IShellItem* item=nullptr;
-  if(SUCCEEDED(dlg->GetResult(&item))){
-   PWSTR p=nullptr;
-   if(SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH,&p))){
-    root=fs::path(p)/L"ASTRALIS_Game";CoTaskMemFree(p);
-    // Store UTF-8 so non-ASCII Windows profiles work.
-    std::wstring s=root.wstring();int n=WideCharToMultiByte(CP_UTF8,0,s.data(),(int)s.size(),nullptr,0,nullptr,nullptr);
-    std::string u(n,' ');WideCharToMultiByte(CP_UTF8,0,s.data(),(int)s.size(),u.data(),n,nullptr,nullptr);
-    std::ofstream out(local/L"folder.txt",std::ios::binary|std::ios::trunc);out<<u;out.close();
-    settings=false;start(L"Check");
-   }item->Release();
-  }
- }dlg->Release();
+ if(child)return;IFileDialog* dlg=nullptr;if(FAILED(CoCreateInstance(CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&dlg))))return;
+ DWORD opt=0;dlg->GetOptions(&opt);dlg->SetOptions(opt|FOS_PICKFOLDERS|FOS_FORCEFILESYSTEM);dlg->SetTitle(L"Select parent folder for ASTRALIS game");
+ if(SUCCEEDED(dlg->Show(win))){IShellItem* item=nullptr;if(SUCCEEDED(dlg->GetResult(&item))){PWSTR p=nullptr;if(SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH,&p))){root=fs::path(p)/L"ASTRALIS_Game";CoTaskMemFree(p);writeText(local/L"folder.txt",root.wstring());start(L"Check");}item->Release();}}dlg->Release();sync();
 }
-static void rect(Graphics& g,Color c,float x,float y,float w,float h){SolidBrush b(c);g.FillRectangle(&b,x,y,w,h);}
-static void line(Graphics& g,Color c,float width,float x,float y,float x2,float y2){Pen p(c,width);g.DrawLine(&p,x,y,x2,y2);}
-static void text(Graphics& g,const std::wstring& s,float x,float y,float size,Color c,int style=FontStyleRegular,float width=1000){
- FontFamily family(L"Segoe UI");Font f(&family,size,style,UnitPixel);SolidBrush b(c);StringFormat fmt;fmt.SetTrimming(StringTrimmingEllipsisCharacter);fmt.SetFormatFlags(StringFormatFlagsNoWrap);
- g.DrawString(s.c_str(),(INT)s.size(),&f,RectF(x,y,width,size*1.65f),&fmt,&b);
+static void clearCache(){
+ if(child)return;std::error_code ec;for(const auto& item:fs::directory_iterator(local,ec)){auto n=item.path().filename().wstring();if(item.is_regular_file(ec)&&(n.rfind(L"launcher-",0)==0)&&(item.path().extension()==L".exe"||item.path().extension()==L".part"))fs::remove(item.path(),ec);}toast(L"Download cache cleared.");
 }
-static const Color ivory(255,244,246,236),muted(255,174,193,192),accent(255,220,237,157),dark(255,16,30,34);
-static void centered(Graphics& g,const std::wstring& s,float x,float y,float w,float h,float size,Color c,int style=FontStyleRegular){
- FontFamily family(L"Segoe UI");Font f(&family,size,style,UnitPixel);SolidBrush b(c);StringFormat fmt;fmt.SetAlignment(StringAlignmentCenter);fmt.SetLineAlignment(StringAlignmentCenter);fmt.SetTrimming(StringTrimmingEllipsisCharacter);fmt.SetFormatFlags(StringFormatFlagsNoWrap);
- g.DrawString(s.c_str(),(INT)s.size(),&f,RectF(x,y,w,h),&fmt,&b);
+static void closeRequest(){
+ if(child&&operation!=L"Poll"){toast(L"An update is in progress. Please finish it before closing.");return;}
+ if(tray){trayIcon(true);if(trayAdded){ShowWindow(win,SW_HIDE);if(controller)controller->put_IsVisible(FALSE);return;}}
+ quitting=true;DestroyWindow(win);
 }
-static void button(Graphics& g,int id,float x,float y,float w,float h,const std::wstring& label,bool main=false,bool enabled=true){
- bool on=hover==id&&enabled;
- Color c=main?(enabled?(on?Color(255,239,250,192):accent):Color(255,53,70,72)):(on?Color(145,91,117,118):Color(55,158,183,181));
- rect(g,c,x,y,w,h);if(!main){Pen p(Color(110,197,221,216),1);g.DrawRectangle(&p,x+.5f,y+.5f,w-1,h-1);}
- centered(g,label,x+3,y,w-6,h,main?20.f:13.f,main&&enabled?dark:enabled?ivory:muted,FontStyleBold);
+static void handle(const std::wstring& msg){
+ if(msg==L"ui-ready"){uiReady=true;if(smoke){exitCode=0;DestroyWindow(win);}else{sync();start(L"Check");}return;}
+ if(msg==L"ui-error"){if(smoke){exitCode=13;DestroyWindow(win);}else error(L"Background resources are missing.");return;}
+ if(smoke)return;
+ if(msg==L"drag"){ReleaseCapture();SendMessageW(win,WM_NCLBUTTONDOWN,HTCAPTION,0);}
+ else if(msg==L"minimize")ShowWindow(win,SW_MINIMIZE);
+ else if(msg==L"close")closeRequest();
+ else if(msg==L"check")start(L"Check");
+ else if(msg==L"game"){if(state==L"ready")start(L"Play");else if(state==L"install"||state==L"update")start(L"Install");else if(state==L"error")start(L"Check");}
+ else if(msg==L"launcher"&&!available.empty())start(L"LauncherInstall");
+ else if(msg==L"choose")chooseFolder();
+ else if(msg==L"open")openFolder(root);
+ else if(msg==L"repair")start(L"Install");
+ else if(msg==L"logs")openFolder(local);
+ else if(msg==L"cache")clearCache();
+ else if(msg==L"releases")ShellExecuteW(win,L"open",L"https://github.com/IstikFramer/ASTRALIS/releases",nullptr,nullptr,SW_SHOWNORMAL);
+ else if(msg==L"startup:0"||msg==L"startup:1")setStartup(msg.back()==L'1');
+ else if(msg==L"tray:0"||msg==L"tray:1"){tray=msg.back()==L'1';setFlag(L"tray",tray);if(!tray)trayIcon(false);sync();}
+ else if(msg==L"auto:0"||msg==L"auto:1"){autoUpdate=msg.back()==L'1';setFlag(L"auto-update",autoUpdate);sync();}
+ else if(msg.rfind(L"limit:",0)==0){limit=(int)std::clamp(integer(msg.substr(6)),0LL,1000LL);writeText(local/L"download-limit.txt",std::to_wstring(limit));sync();}
 }
-static void scene(Graphics& g){
- g.SetSmoothingMode(SmoothingModeAntiAlias);g.SetInterpolationMode(InterpolationModeHighQualityBicubic);g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
- g.Clear(Color(255,20,37,44));float t=reducedMotion?0:elapsed;
- if(hero&&hero->GetLastStatus()==Ok){float z=1.055f+.009f*std::sin(t*.19f),ox=-W*(z-1)*.5f+panX,oy=-H*(z-1)*.5f+panY;g.DrawImage(hero.get(),RectF(ox,oy,W*z,H*z));}
- if(!reducedMotion){
-  for(int j=0;j<35;j++){float x=std::fmod(j*137.9f+t*(4+j%5),1210.f),y=std::fmod(j*83.4f+t*(1+j%3),560.f)+64;BYTE a=(BYTE)(20+23*(1+std::sin(t*.85f+j)));SolidBrush b(Color(a,255,247,205));g.FillEllipse(&b,x,y,1.2f+(j%3)*.65f,1.2f+(j%3)*.65f);}
- }
- LinearGradientBrush left(PointF(0,0),PointF(690,0),Color(205,11,26,34),Color(0,11,26,34));g.FillRectangle(&left,0,0,690,590);
- LinearGradientBrush top(PointF(0,0),PointF(0,100),Color(205,12,25,32),Color(0,12,25,32));g.FillRectangle(&top,0,0,1200,100);
- LinearGradientBrush low(PointF(0,435),PointF(0,586),Color(0,12,24,29),Color(220,12,24,29));g.FillRectangle(&low,0,435,1200,151);
- PointF diamond[]={{34,34},{46,22},{58,34},{46,46}};Pen pen(accent,1.8f);g.DrawPolygon(&pen,diamond,4);line(g,accent,1.6f,46,26,46,42);
- text(g,L"A S T R A L I S",72,19,24,ivory,FontStyleBold,300);
- text(g,L"LAUNCHER",310,28,11,muted,FontStyleRegular,100);
- button(g,1,996,18,102,34,L"SETTINGS");button(g,2,1107,18,36,34,L"–");button(g,3,1152,18,36,34,L"×");
- if(!launcherAvailable.empty())button(g,10,793,18,191,34,L"UPDATE "+launcherAvailable,true,!child);
- text(g,L"THE FRONTIER",49,198,16,accent,FontStyleBold,400);line(g,accent,2,53,235,105,235);
- text(g,L"Beyond the",42,244,60,ivory,FontStyleBold,630);text(g,L"horizon.",42,308,70,ivory,FontStyleBold,580);
- text(g,L"An undiscovered world lies ahead.",49,410,19,ivory,FontStyleRegular,530);
- text(g,L"01    /    The Azure Valley",52,520,14,ivory,FontStyleRegular,420);
- text(g,L"ORIGINAL ENVIRONMENT  •  ALPHA",858,534,11,ivory,FontStyleRegular,330);
- rect(g,Color(255,15,28,33),0,575,1200,125);line(g,Color(180,126,160,154),1,0,575,1200,575);
- std::wstring title=state==L"unreleased"?L"The adventure is coming":state==L"ready"?L"Ready to explore":state==L"install"?L"Game available":state==L"update"?L"New update available":state==L"error"?L"Connection or installation issue":headline;
- text(g,title,35,591,23,ivory,FontStyleBold,745);text(g,detail,35,626,13,muted,FontStyleRegular,745);
- rect(g,Color(255,44,63,65),38,656,724,3);float bar=percent/100.f*724;
- bool busy=child&&operation!=L"Poll";
- if(busy&&percent==0){float x=std::fmod(elapsed*140,724.f);rect(g,accent,38+x,656,std::min(85.f,724-x),3);}else rect(g,accent,38,656,bar,3);
- text(g,L"AUTO CHECK  •  EVERY 60 SEC",38,670,10,muted,FontStyleRegular,400);
- button(g,4,782,600,108,52,L"CHECK",false,!child);
- std::wstring label=busy?L"WORKING...":state==L"ready"?L"PLAY  →":state==L"install"?L"INSTALL  →":state==L"update"?L"UPDATE  →":state==L"unreleased"?L"COMING SOON":L"CHECK AGAIN";
- button(g,5,906,600,260,52,label,true,!child&&state!=L"unreleased");
- centered(g,L"Launcher 0.2.1  /  Windows x64",906,661,260,25,11,muted);
- if(settings){
-  rect(g,Color(160,6,14,19),0,0,1200,700);rect(g,Color(255,19,35,41),260,147,680,403);line(g,accent,2,260,147,940,147);
-  text(g,L"Settings",289,173,32,ivory,FontStyleBold);
-  text(g,L"GAME INSTALL LOCATION",292,235,12,muted,FontStyleBold);
-  rect(g,Color(255,33,51,57),292,260,615,46);text(g,root.wstring(),304,271,15,ivory,FontStyleRegular,590);
-  button(g,6,292,320,195,44,L"CHOOSE FOLDER",false,!child);button(g,7,500,320,194,44,L"REPAIR GAME",false,!child);button(g,8,707,320,200,44,L"OPEN FOLDER");
-  text(g,L"Background motion",292,391,18,ivory);button(g,11,742,379,165,40,reducedMotion?L"OFF":L"ON");
-  text(g,L"Automatic update checks are enabled while open.",292,444,14,muted);
-  button(g,9,764,484,143,41,L"DONE",true);
- }
+static bool allowed(const wchar_t* uri){return uri&&std::wstring(uri).rfind(ORIGIN,0)==0;}
+static void bounds(){if(controller&&win){RECT r{};GetClientRect(win,&r);controller->put_Bounds(r);controller->put_IsVisible(IsWindowVisible(win)&&!IsIconic(win));}}
+static void initFail(const wchar_t* s,int code){
+ exitCode=code;log(s);if(!smoke)MessageBoxW(win,s,L"ASTRALIS",MB_ICONERROR);DestroyWindow(win);
 }
-static int hit(float x,float y){
- auto in=[&](float a,float b,float w,float h){return x>=a&&x<a+w&&y>=b&&y<b+h;};
- if(settings){if(in(292,320,195,44))return 6;if(in(500,320,194,44))return 7;if(in(707,320,200,44))return 8;if(in(764,484,143,41))return 9;if(in(742,379,165,40))return 11;return -1;}
- if(in(996,18,102,34))return 1;if(in(1107,18,36,34))return 2;if(in(1152,18,36,34))return 3;if(in(782,600,108,52))return 4;if(in(906,600,260,52))return 5;if(!launcherAvailable.empty()&&in(793,18,191,34))return 10;return -1;
-}
-static void action(int n){
- switch(n){case 1:settings=true;break;case 2:ShowWindow(win,SW_MINIMIZE);break;case 3:SendMessageW(win,WM_CLOSE,0,0);break;case 4:start(L"Check");break;
- case 5:if(!child){if(state==L"ready")start(L"Play");else if(state==L"install"||state==L"update")start(L"Install");else if(state!=L"unreleased")start(L"Check");}break;
- case 6:chooseFolder();break;case 7:if(!child){settings=false;start(L"Install");}break;
- case 8:{std::error_code ec;fs::create_directories(root,ec);ShellExecuteW(win,L"open",root.c_str(),nullptr,nullptr,SW_SHOWNORMAL);break;}
- case 9:settings=false;break;
- case 10:if(!child&&!launcherAvailable.empty())start(L"LauncherInstall");break;
- case 11:{reducedMotion=!reducedMotion;std::error_code ec;if(reducedMotion){std::ofstream f(local/L"reduce-motion");}else fs::remove(local/L"reduce-motion",ec);break;}
- }
+static void webInit(){
+ loader=LoadLibraryW((home/L"WebView2Loader.dll").c_str());
+ if(!loader){initFail(L"WebView2 loader missing. Repair the installation.",10);return;}
+ using CreateFn=HRESULT(STDAPICALLTYPE*)(PCWSTR,PCWSTR,ICoreWebView2EnvironmentOptions*,ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*);
+ auto create=(CreateFn)GetProcAddress(loader,"CreateCoreWebView2EnvironmentWithOptions");if(!create){initFail(L"WebView2 loader invalid.",10);return;}
+ auto hr=create(nullptr,(local/L"webview").c_str(),nullptr,Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+ [](HRESULT hr,ICoreWebView2Environment* env)->HRESULT{
+  if(FAILED(hr)||!env){initFail(L"Microsoft Edge WebView2 Runtime is required. Install it from Microsoft and restart ASTRALIS.",11);return S_OK;}
+  auto r=env->CreateCoreWebView2Controller(win,Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+  [](HRESULT hr,ICoreWebView2Controller* ctl)->HRESULT{
+   if(FAILED(hr)||!ctl){initFail(L"Cannot initialize WebView2 controller.",11);return S_OK;}
+   controller=ctl;controller->get_CoreWebView2(&web);if(!web){initFail(L"Cannot initialize WebView2.",11);return S_OK;}
+   ComPtr<ICoreWebView2Settings> settings;web->get_Settings(&settings);
+   if(settings){settings->put_AreDefaultContextMenusEnabled(FALSE);settings->put_AreDevToolsEnabled(FALSE);settings->put_IsStatusBarEnabled(FALSE);settings->put_AreHostObjectsAllowed(FALSE);settings->put_IsZoomControlEnabled(FALSE);}
+   ComPtr<ICoreWebView2_3> web3;if(FAILED(web.As(&web3))||FAILED(web3->SetVirtualHostNameToFolderMapping(L"astralis.local",(home/L"ui").c_str(),COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY))){initFail(L"Local UI mapping failed.",12);return S_OK;}
+   EventRegistrationToken tok{};
+   web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([](ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs* a)->HRESULT{LPWSTR u=nullptr;if(SUCCEEDED(a->get_Uri(&u))){if(!allowed(u))a->put_Cancel(TRUE);CoTaskMemFree(u);}return S_OK;}).Get(),&tok);
+   web->add_NewWindowRequested(Callback<ICoreWebView2NewWindowRequestedEventHandler>([](ICoreWebView2*,ICoreWebView2NewWindowRequestedEventArgs* a)->HRESULT{a->put_Handled(TRUE);return S_OK;}).Get(),&tok);
+   web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>([](ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs* a)->HRESULT{LPWSTR origin=nullptr;LPWSTR value=nullptr;if(SUCCEEDED(a->get_Source(&origin))&&allowed(origin)&&SUCCEEDED(a->TryGetWebMessageAsString(&value))&&value){handle(value);}CoTaskMemFree(origin);CoTaskMemFree(value);return S_OK;}).Get(),&tok);
+   bounds();web->Navigate(L"https://astralis.local/index.html");return S_OK;
+  }).Get());if(FAILED(r))initFail(L"Cannot create WebView2 controller.",11);return S_OK;
+ }).Get());if(FAILED(hr))initFail(L"Cannot start WebView2 Runtime.",11);
 }
 static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM wp,LPARAM lp){
  switch(m){
  case WM_ERASEBKGND:return 1;
- case WM_PAINT:{
-  PAINTSTRUCT ps;HDC dc=BeginPaint(h,&ps);RECT r;GetClientRect(h,&r);
-  if(r.right>0&&r.bottom>0){if(!frame||frame->GetWidth()!=(UINT)r.right||frame->GetHeight()!=(UINT)r.bottom)frame=std::make_unique<Bitmap>(r.right,r.bottom,PixelFormat32bppPARGB);{Graphics g(frame.get());g.ScaleTransform(r.right/(float)W,r.bottom/(float)H);scene(g);}Graphics out(dc);out.DrawImage(frame.get(),0,0);}
-  EndPaint(h,&ps);return 0;
- }
- case WM_TIMER:{
-  elapsed+=.033f;refresh();if(!IsWindow(h))return 0;
-  if(!child&&GetTickCount64()>=nextPoll){nextPoll=GetTickCount64()+60000;start(L"Poll");}
-  if(!IsIconic(h)){panX+=( (reducedMotion?0:(mouseX-600)*.014f)-panX)*.06f;panY+=((reducedMotion?0:(mouseY-350)*.012f)-panY)*.06f;InvalidateRect(h,nullptr,FALSE);}return 0;}
- case WM_MOUSEMOVE:case WM_LBUTTONUP:{
-  RECT r;GetClientRect(h,&r);if(!r.right||!r.bottom)return 0;
-  float x=(short)LOWORD(lp)*W/(float)r.right,y=(short)HIWORD(lp)*H/(float)r.bottom;
-  mouseX=x;mouseY=y;hover=hit(x,y);SetCursor(LoadCursorW(nullptr,hover>=0?IDC_HAND:IDC_ARROW));
-  if(m==WM_LBUTTONUP)action(hover);return 0;
- }
- case WM_NCHITTEST:{LRESULT v=DefWindowProcW(h,m,wp,lp);if(v==HTCLIENT&&!settings){POINT p{(short)LOWORD(lp),(short)HIWORD(lp)};ScreenToClient(h,&p);RECT r;GetClientRect(h,&r);if(r.right&&r.bottom&&p.y*H/r.bottom<58&&p.x*W/r.right<780)return HTCAPTION;}return v;}
- case WM_CLOSE:if(child&&operation!=L"Poll"&&MessageBoxW(h,L"An operation is running. Close the launcher? The update service will continue.",L"ASTRALIS",MB_YESNO|MB_ICONQUESTION)!=IDYES)return 0;DestroyWindow(h);return 0;
- case WM_DESTROY:KillTimer(h,1);PostQuitMessage(0);return 0;
+ case WM_PAINT:{PAINTSTRUCT p;HDC dc=BeginPaint(h,&p);HBRUSH b=CreateSolidBrush(RGB(22,31,37));FillRect(dc,&p.rcPaint,b);DeleteObject(b);EndPaint(h,&p);return 0;}
+ case WM_SIZE:bounds();return 0;
+ case WM_SHOWWINDOW:bounds();break;
+ case WM_TIMER:
+  if(!uiReady&&GetTickCount64()>deadline){initFail(L"Launcher interface did not initialize.",14);return 0;}
+  if(!smoke&&uiReady){refresh();if(!IsWindow(h))return 0;if(!child&&GetTickCount64()>=nextPoll){nextPoll=GetTickCount64()+60000;start(L"Poll");}}return 0;
+ case TRAYMSG:if(lp==WM_LBUTTONUP||lp==WM_LBUTTONDBLCLK){showWindow();return 0;}if(lp==WM_RBUTTONUP){POINT p;GetCursorPos(&p);HMENU menu=CreatePopupMenu();AppendMenuW(menu,MF_STRING,1,L"Open ASTRALIS");AppendMenuW(menu,MF_STRING,2,L"Exit");SetForegroundWindow(h);int cmd=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,h,nullptr);DestroyMenu(menu);if(cmd==1)showWindow();if(cmd==2){if(!child||operation==L"Poll"){quitting=true;DestroyWindow(h);}else showWindow();}return 0;}break;
+ case WM_CLOSE:closeRequest();return 0;
+ case WM_DESTROY:KillTimer(h,1);trayIcon(false);PostQuitMessage(exitCode);return 0;
  }
  return DefWindowProcW(h,m,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int){
- CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
- SetProcessDPIAware();
- GdiplusStartupInput input;
- if(GdiplusStartup(&token,&input,nullptr)!=Ok)return 2;
- int result=0;
+ smoke=std::wstring(cmd).find(L"--smoke-test")!=std::wstring::npos;
+ CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);SetProcessDPIAware();
  try{
-  config();
-  // Read configuration as UTF-8 (including Cyrillic installation paths).
-  {std::ifstream f(local/L"folder.txt",std::ios::binary);if(f){auto s=utfline(f);if(!s.empty()&&fs::path(s).is_absolute())root=s;}}
-  hero=std::make_unique<Image>((home/L"landscape.png").c_str());
-  if(std::wstring(cmd).find(L"--smoke-test")!=std::wstring::npos){
-   if(hero->GetLastStatus()!=Ok||!fs::exists(home/L"updater.ps1"))result=3;
-   else{Bitmap b(W,H,PixelFormat32bppPARGB);Graphics g(&b);scene(g);result=g.GetLastStatus()==Ok?0:4;}
-  }else{
-   HANDLE one=CreateMutexW(nullptr,TRUE,L"Local\\ASTRALIS_Launcher_v1");
-   if(GetLastError()==ERROR_ALREADY_EXISTS){if(one)CloseHandle(one);hero.reset();GdiplusShutdown(token);CoUninitialize();return 0;}
-   WNDCLASSW wc{};wc.hInstance=inst;wc.lpfnWndProc=proc;wc.lpszClassName=L"AstralisLauncher";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);RegisterClassW(&wc);
-   RECT work;SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);int width=std::min(1200,(int)(work.right-work.left-32)),height=width*H/W;
-   if(height>work.bottom-work.top-32){height=work.bottom-work.top-32;width=height*W/H;}
-   win=CreateWindowExW(0,wc.lpszClassName,L"ASTRALIS Launcher",WS_POPUP|WS_MINIMIZEBOX|WS_SYSMENU,work.left+(work.right-work.left-width)/2,work.top+(work.bottom-work.top-height)/2,width,height,nullptr,nullptr,inst,nullptr);
-   if(!win)result=5;else{nextPoll=GetTickCount64()+60000;ShowWindow(win,SW_SHOW);SetTimer(win,1,33,nullptr);start(L"Check");MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}}
-   if(child)CloseHandle(child);if(one)CloseHandle(one);
+  config();if(!exists(home/L"ui"/L"index.html")||!exists(home/L"updater.ps1")||!exists(home/L"apply-update.ps1")){CoUninitialize();return 3;}
+  if(!smoke){instanceMutex=CreateMutexW(nullptr,TRUE,L"Local\\ASTRALIS_Launcher_v1");if(GetLastError()==ERROR_ALREADY_EXISTS){HWND other=FindWindowW(L"AstralisLauncher3",nullptr);if(other){ShowWindow(other,SW_RESTORE);SetForegroundWindow(other);}if(instanceMutex)CloseHandle(instanceMutex);CoUninitialize();return 0;}}
+  WNDCLASSW wc{};wc.hInstance=inst;wc.lpfnWndProc=proc;wc.lpszClassName=L"AstralisLauncher3";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);RegisterClassW(&wc);
+  RECT work{};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);int width=std::min(1240,(int)(work.right-work.left-32)),height=width*700/1240;if(height>work.bottom-work.top-32){height=work.bottom-work.top-32;width=height*1240/700;}
+  win=CreateWindowExW(0,wc.lpszClassName,L"ASTRALIS Launcher",WS_POPUP|WS_MINIMIZEBOX|WS_SYSMENU,work.left+(work.right-work.left-width)/2,work.top+(work.bottom-work.top-height)/2,width,height,nullptr,nullptr,inst,nullptr);
+  if(!win){exitCode=5;}else{
+   int corner=2;DwmSetWindowAttribute(win,33,&corner,sizeof(corner));
+   if(!smoke)ShowWindow(win,SW_SHOW);deadline=GetTickCount64()+45000;nextPoll=GetTickCount64()+60000;SetTimer(win,1,250,nullptr);webInit();
+   MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
   }
- }catch(const std::exception&){result=6;if(std::wstring(cmd).find(L"--smoke-test")==std::wstring::npos)MessageBoxW(nullptr,L"Cannot initialize ASTRALIS. Check the installation folder.",L"ASTRALIS",MB_ICONERROR);}
- frame.reset();hero.reset();GdiplusShutdown(token);CoUninitialize();return result;
+ }catch(const std::exception&){exitCode=6;if(!smoke)MessageBoxW(nullptr,L"Cannot initialize ASTRALIS.",L"ASTRALIS",MB_ICONERROR);}
+ if(controller)controller->Close();web.Reset();controller.Reset();if(child)CloseHandle(child);if(instanceMutex)CloseHandle(instanceMutex);CoUninitialize();if(smoke){std::error_code ec;fs::remove_all(local,ec);}return exitCode;
 }
