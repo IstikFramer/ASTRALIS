@@ -43,8 +43,11 @@ jobs:
           dotnet --info
           if ((dotnet --version) -ne '8.0.428') { throw 'Incorrect .NET SDK selected' }
           Pop-Location
-      - name: Install Vulkan SDK using upstream Flax setup
-        uses: ./engine/.github/actions/vulkan
+      - name: Select Windows DirectX build without optional Vulkan SDK
+        shell: pwsh
+        run: |
+          Write-Host 'Windows Flax supports DirectX 11 and 12 without Vulkan SDK; no optional Vulkan installer is required.'
+          Get-PSDrive C,D | Select-Object Name,Used,Free | Format-Table
       - name: Report available disk space
         shell: pwsh
         run: Get-PSDrive C | Format-List
