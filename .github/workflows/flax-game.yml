@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '8.0.428'
       - name: Fetch pinned Flax engine source and required LFS assets
         uses: actions/checkout@v4
         with:
@@ -33,6 +33,18 @@ jobs:
           path: engine
           lfs: true
           persist-credentials: false
+      - name: Pin .NET SDK for Flax and MSBuild
+        shell: pwsh
+        run: |
+          $config = '{"sdk":{"version":"8.0.428","rollForward":"disable","allowPrerelease":false}}'
+          Set-Content -Path global.json -Value $config -Encoding ascii
+          Set-Content -Path engine/global.json -Value $config -Encoding ascii
+          Push-Location engine
+          dotnet --info
+          if ((dotnet --version) -ne '8.0.428') { throw 'Incorrect .NET SDK selected' }
+          Pop-Location
+      - name: Install Vulkan SDK using upstream Flax setup
+        uses: ./engine/.github/actions/vulkan
       - name: Report available disk space
         shell: pwsh
         run: Get-PSDrive C | Format-List
