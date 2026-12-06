@@ -1,0 +1,98 @@
+name: Build ASTRALIS Flax foundation
+on:
+  workflow_dispatch:
+  push:
+    branches: [flax-game]
+    paths:
+      - 'flax/**'
+      - '.github/workflows/flax-game.yml'
+permissions:
+  contents: read
+concurrency:
+  group: astralis-flax-foundation
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Fetch pinned Flax engine source and required LFS assets
+        uses: actions/checkout@v4
+        with:
+          repository: FlaxEngine/FlaxEngine
+          ref: '1.10.6705'
+          path: engine
+          lfs: true
+          persist-credentials: false
+      - name: Report available disk space
+        shell: pwsh
+        run: Get-PSDrive C | Format-List
+      - name: Build native Flax editor
+        working-directory: engine
+        shell: pwsh
+        run: |
+          .\Development\Scripts\Windows\CallBuildTool.bat -build -log -printSDKs -dotnet=8 -arch=x64 -platform=Windows -configuration=Development -buildtargets=FlaxEditor
+          if ($LASTEXITCODE -ne 0) { throw 'Flax editor build failed' }
+          if (!(Test-Path Binaries/Editor/Win64/Development/FlaxEditor.exe)) { throw 'Editor executable missing' }
+      - name: Build Windows runtime
+        working-directory: engine
+        shell: pwsh
+        run: |
+          .\Development\Scripts\Windows\CallBuildTool.bat -build -log -printSDKs -dotnet=8 -arch=x64 -platform=Windows -configuration=Release -buildtargets=FlaxGame
+          if ($LASTEXITCODE -ne 0) { throw 'Flax runtime build failed' }
+      - name: Cook ASTRALIS release
+        shell: pwsh
+        run: |
+          $project = (Resolve-Path flax).Path
+          $editor = (Resolve-Path engine/Binaries/Editor/Win64/Development/FlaxEditor.exe).Path
+          $p = Start-Process -FilePath $editor -ArgumentList ('-std -headless -mute -null -project "' + $project + '" -build "Release.Windows"') -PassThru -NoNewWindow
+          if (!$p.WaitForExit(3600000)) { $p.Kill(); throw 'Game cook timed out' }
+          if ($p.ExitCode -ne 0) { throw "Game cook failed: $($p.ExitCode)" }
+          $exe = Get-ChildItem flax/Output/Windows -File -Filter ASTRALIS.exe -Recurse | Select-Object -First 1
+          if (!$exe) { throw 'Expected ASTRALIS.exe not produced' }
+      - name: Test cooked game startup and profile persistence
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem flax/Output/Windows -File -Filter ASTRALIS.exe -Recurse | Select-Object -First 1
+          $stdout=Join-Path $env:RUNNER_TEMP 'flax-player.log'
+          $stderr=Join-Path $env:RUNNER_TEMP 'flax-player-error.log'
+          $p=Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -ArgumentList '-std -headless -mute -null -astralis-smoke' -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+          if (!$p.WaitForExit(90000)) { $p.Kill(); throw 'Flax player smoke test timed out' }
+          Get-Content $stdout,$stderr | Write-Host
+          if ($p.ExitCode -ne 0 -or !(Select-String -Path $stdout,$stderr -Pattern 'ASTRALIS_FLAX_READY' -SimpleMatch -Quiet)) { throw 'Flax runtime/profile smoke test failed' }
+      - name: Prepare launcher-compatible game manifest
+        shell: powershell
+        run: |
+          $exe=Get-ChildItem flax/Output/Windows -File -Filter ASTRALIS.exe -Recurse | Select-Object -First 1
+          ./scripts/New-GameRelease.ps1 -GameDirectory $exe.DirectoryName -OutputDirectory (Join-Path $env:RUNNER_TEMP 'game-release') -Version 0.1.0 -Entrypoint ASTRALIS.exe
+      - name: Upload compiled Windows game
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASTRALIS-Game-0.1.0-Flax
+          path: flax/Output/Windows/
+          if-no-files-found: error
+      - name: Upload launcher delivery assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASTRALIS-Game-0.1.0-Delivery
+          path: ${{ runner.temp }}/game-release/
+          if-no-files-found: error
+      - name: Preserve project logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Flax-build-diagnostics
+          path: |
+            flax/Logs/
+            engine/Logs/
+            ${{ runner.temp }}/flax-player*.log
+          if-no-files-found: warn
