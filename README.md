@@ -2,7 +2,7 @@
 
 Native Windows x64 launcher for the upcoming anime action RPG.
 
-## Launcher 0.4.0 — Live Client
+## Launcher 0.4.1 — Game Integration
 
 - C++17 / Win32 / Microsoft Edge WebView2 with packaged local HTML, CSS and JavaScript. No remote page can issue native bridge commands.
 - Resident tray mode is enabled by default; close the window to keep polling. Use the tray context menu to exit completely. Optional Windows startup opens the client in the tray.
@@ -15,6 +15,9 @@ Native Windows x64 launcher for the upcoming anime action RPG.
 [Launcher releases](https://github.com/IstikFramer/ASTRALIS/releases)
 
 ## Game
+
+The launcher automatically switches between Coming soon, Install, Play and Update using the published game manifest. It displays the installed and available game versions separately. The dedicated game repository still needs to be created and authorized. The technical Unity source is staged on the `game-bootstrap` branch, not in the launcher main branch.
+
 
 See [Game 0.1.0 specification](docs/GAME-0.1.md). No playable game has been published yet. Unity activation and the initial Windows build must be validated before production.
 
@@ -37,7 +40,7 @@ Generate the game assets and manifest:
 ./scripts/New-GameRelease.ps1 -GameDirectory ./game-build -OutputDirectory ./game-release -Version 0.1.0 -Entrypoint ASTRALIS.exe
 ```
 
-The launcher reads the public release tag `game-current` and asset `game-manifest.json`. Upload all new content-addressed .bin assets to that release first; publish/replace the manifest last. Keep old assets available for downloads already in progress. Do not mix launcher and game tags. Each file must be below 2 GiB and releases must stay within GitHub asset limits. A future packaging pipeline should chunk oversized files and bundle tiny resources.
+The launcher reads the separate public repository `IstikFramer/ASTRALIS-Game`, release tag `game-current` and asset `game-manifest.json`. Upload all new content-addressed .bin assets to that release first; publish/replace the manifest last. Keep old assets available for downloads already in progress. Launcher releases remain in ASTRALIS; game builds and manifests are published only in ASTRALIS-Game. Launcher and game versions are independent. Each file must be below 2 GiB and releases must stay within GitHub asset limits. A future packaging pipeline should chunk oversized files and bundle tiny resources.
 
 Manifest trust currently relies on HTTPS and control of the GitHub repository; SHA-256 protects against corruption, not a compromised repository. Independent manifest signing, resumable downloads, block-level patching, and production-grade rollback UI are future work. Never commit signing keys or Unity license credentials.
 
