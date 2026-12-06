@@ -39,6 +39,7 @@ public class LaunchFixture {
  $pidValue=[int](Get-Content -LiteralPath (Join-Path $install 'running.pid') -Raw)
  $gameProcess=Get-Process -Id $pidValue
  $active=Join-Path $install 'versions/0.1.0'
+ for($i=0;$i -lt 20 -and !(Test-Path -LiteralPath (Join-Path $active 'launch-proof.txt'));$i++){Start-Sleep -Milliseconds 100}
  Assert ((Get-Content -LiteralPath (Join-Path $active 'launch-proof.txt') -Raw) -eq '-astralis-lang en') 'Language or game working directory not passed'
  Run Play error $false
  Run Install error $false
