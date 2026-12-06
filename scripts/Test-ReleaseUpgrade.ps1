@@ -40,7 +40,13 @@ try{
  Assert (Test-Path -LiteralPath $download) 'Verified download missing'
  Assert ((Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath 'dist/ASTRALIS_Launcher_Setup.exe' -Algorithm SHA256).Hash) 'Public installer differs from CI output'
  Write-Host 'PASS: old updater downloaded new release and verified SHA-256.'
- Install $download
+ $oldHelper=Join-Path $root 'apply-previous.ps1'
+ Copy-Item -LiteralPath (Join-Path $oldDir 'apply-update.ps1') -Destination $oldHelper
+ & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $oldHelper -Installer $download -InstallDirectory $oldDir -LogDirectory $root -ExpectedVersion '0.4.0' -RestartSmoke
+ $code=$LASTEXITCODE
+ Get-Content -LiteralPath (Join-Path $root 'launcher-update.log') | Write-Host
+ Assert ($code -eq 0) "Previous released helper failed silent update: $code"
+ Assert ((Get-Content -LiteralPath (Join-Path $root 'update-result.txt') -Raw) -eq 'success') 'Previous helper did not confirm successful restart.'
  $newHash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
  Assert ($oldHash -ne $newHash) 'Launcher binary did not change'
  Assert ($newHash -eq (Get-FileHash -LiteralPath 'build/ASTRALIS_Launcher.exe' -Algorithm SHA256).Hash) 'Installed launcher does not match 0.4.0 build'
