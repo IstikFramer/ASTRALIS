@@ -19,7 +19,7 @@
 namespace fs=std::filesystem;
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Callback;
-static constexpr wchar_t VERSION[]=L"0.4.1";
+static constexpr wchar_t VERSION[]=L"0.4.2";
 static constexpr wchar_t ORIGIN[]=L"https://astralis.local/";
 static constexpr UINT TRAYMSG=WM_APP+10,SHOWMSG=WM_APP+11;
 static UINT taskbarCreated=0;
@@ -31,7 +31,7 @@ static ComPtr<ICoreWebView2> web;
 static fs::path home,root,local,status;
 static bool smoke=false,uiReady=false,tray=true,autoUpdate=false,startup=false,trayAdded=false,quitting=false;
 static bool startHidden=false,notifications=true,autoLauncher=false,suspendPending=false,suspended=false,uiVisible=false,gameRunning=false;
-static bool backgroundSmoke=false;
+static bool backgroundSmoke=false,hideOnPlay=true,hiddenForGame=false;
 static std::wstring lastLauncherNotice,lastGameNotice,lastAutoLauncher,language=L"ru";
 static unsigned failures=0;
 static int exitCode=0,limit=0;
@@ -64,7 +64,7 @@ static void config(){
  if(smoke)local=fs::temp_directory_path()/(L"AstralisSmoke-"+std::to_wstring(GetCurrentProcessId()));
  fs::create_directories(local);root=local/L"Game";status=local/L"status.txt";
  auto saved=readText(local/L"folder.txt");if(!saved.empty()&&fs::path(saved).is_absolute())root=saved;
- tray=!pathExists(local/L"no-tray");notifications=!pathExists(local/L"no-notifications");autoLauncher=pathExists(local/L"auto-launcher");language=readText(local/L"language.txt")==L"en"?L"en":L"ru";autoUpdate=pathExists(local/L"auto-update");limit=(int)std::clamp(integer(readText(local/L"download-limit.txt")),0LL,1000LL);
+ hideOnPlay=!pathExists(local/L"no-hide-on-play");tray=!pathExists(local/L"no-tray");notifications=!pathExists(local/L"no-notifications");autoLauncher=pathExists(local/L"auto-launcher");language=readText(local/L"language.txt")==L"en"?L"en":L"ru";autoUpdate=pathExists(local/L"auto-update");limit=(int)std::clamp(integer(readText(local/L"download-limit.txt")),0LL,1000LL);
  HKEY key=nullptr;if(RegOpenKeyExW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",0,KEY_QUERY_VALUE,&key)==ERROR_SUCCESS){startup=RegQueryValueExW(key,L"ASTRALIS",nullptr,nullptr,nullptr,nullptr)==ERROR_SUCCESS;RegCloseKey(key);}
 }
 static void log(const std::wstring& s){std::ofstream f(local/L"launcher.log",std::ios::binary|std::ios::app);f<<narrow(s)<<"\n";}
@@ -72,7 +72,7 @@ static void post(const std::wstring& s){if(web&&uiReady&&!suspended&&!suspendPen
 static void toast(const std::wstring& s){post(L"{\"type\":\"toast\",\"text\":"+json(s)+L"}");}
 static void sync(){
  if(!uiReady||!web||suspended||suspendPending)return;
- std::wstring j=L"{\"version\":"+json(VERSION)+L",\"state\":"+json(state)+L",\"headline\":"+json(headline)+L",\"detail\":"+json(detail)+L",\"operation\":"+json(operation)+L",\"available\":"+json(available)+L",\"updateNotes\":"+json(notes)+L",\"newsTitle\":"+json(newsTitle)+L",\"newsNotes\":"+json(newsNotes)+L",\"phase\":"+json(phase)+L",\"root\":"+json(root.wstring())+L",\"busy\":"+booljson(child!=nullptr)+L",\"startup\":"+booljson(startup)+L",\"tray\":"+booljson(tray)+L",\"auto\":"+booljson(autoUpdate)+L",\"limit\":"+std::to_wstring(limit)+L",\"percent\":"+std::to_wstring(percent)+L",\"received\":"+std::to_wstring(received)+L",\"total\":"+std::to_wstring(total)+L",\"rate\":"+std::to_wstring(rate)+L",\"eta\":"+std::to_wstring(eta)+L",\"updateSize\":"+std::to_wstring(updateSize)+L",\"notifications\":"+booljson(notifications)+L",\"autoLauncher\":"+booljson(autoLauncher)+L",\"gameRunning\":"+booljson(gameRunning)+L",\"visible\":"+booljson(uiVisible)+L",\"gameVersion\":"+json(gameVersion)+L",\"installedGame\":"+json(installedGame)+L",\"nextCheck\":"+std::to_wstring(nextPoll>GetTickCount64()?(nextPoll-GetTickCount64())/1000:0)+L"}";
+ std::wstring j=L"{\"version\":"+json(VERSION)+L",\"state\":"+json(state)+L",\"headline\":"+json(headline)+L",\"detail\":"+json(detail)+L",\"operation\":"+json(operation)+L",\"available\":"+json(available)+L",\"updateNotes\":"+json(notes)+L",\"newsTitle\":"+json(newsTitle)+L",\"newsNotes\":"+json(newsNotes)+L",\"phase\":"+json(phase)+L",\"root\":"+json(root.wstring())+L",\"busy\":"+booljson(child!=nullptr)+L",\"startup\":"+booljson(startup)+L",\"tray\":"+booljson(tray)+L",\"auto\":"+booljson(autoUpdate)+L",\"limit\":"+std::to_wstring(limit)+L",\"percent\":"+std::to_wstring(percent)+L",\"received\":"+std::to_wstring(received)+L",\"total\":"+std::to_wstring(total)+L",\"rate\":"+std::to_wstring(rate)+L",\"eta\":"+std::to_wstring(eta)+L",\"updateSize\":"+std::to_wstring(updateSize)+L",\"notifications\":"+booljson(notifications)+L",\"autoLauncher\":"+booljson(autoLauncher)+L",\"hideOnPlay\":"+booljson(hideOnPlay)+L",\"gameRunning\":"+booljson(gameRunning)+L",\"visible\":"+booljson(uiVisible)+L",\"gameVersion\":"+json(gameVersion)+L",\"installedGame\":"+json(installedGame)+L",\"nextCheck\":"+std::to_wstring(nextPoll>GetTickCount64()?(nextPoll-GetTickCount64())/1000:0)+L"}";
  if(j!=lastJson){lastJson=j;post(j);}
 }
 static void error(const std::wstring& s){state=L"error";headline=L"OPERATION FAILED";detail=s;percent=0;log(s);sync();}
@@ -87,7 +87,7 @@ static void start(const wchar_t* mode){
  if((std::wstring(mode)==L"Install"||std::wstring(mode)==L"Play"||std::wstring(mode)==L"LauncherInstall")&&gameRunning){toast(L"Close the game before this operation.");return;}
  std::error_code ec;fs::remove(status,ec);operation=mode;previousState=state;previousHeadline=headline;previousDetail=detail;previousPercent=percent;
  if(operation!=L"Poll"){state=L"busy";headline=L"CONNECTING";detail=L"Contacting GitHub...";percent=0;received=total=rate=0;eta=-1;phase=L"connect";}
- auto args=L"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "+quote((home/L"updater.ps1").wstring())+L" -Mode "+mode+L" -Root "+quote(root.wstring())+L" -Status "+quote(status.wstring())+L" -LauncherVersion "+VERSION+L" -LimitMB "+std::to_wstring(limit);
+ auto args=L"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "+quote((home/L"updater.ps1").wstring())+L" -Mode "+mode+L" -Root "+quote(root.wstring())+L" -Status "+quote(status.wstring())+L" -LauncherVersion "+VERSION+L" -LimitMB "+std::to_wstring(limit)+L" -Language "+language;
  child=spawn(psPath(),args);
  if(!child){error(L"Cannot start update service.");nextPoll=GetTickCount64()+60000;}
  sync();
@@ -118,7 +118,7 @@ static void visibility(bool show){
   }
  }
 }
-static void showWindow(){ShowWindow(win,SW_RESTORE);SetForegroundWindow(win);visibility(true);}
+static void showWindow(){hiddenForGame=false;ShowWindow(win,SW_RESTORE);SetForegroundWindow(win);visibility(true);}
 static void trayIcon(bool add){
  NOTIFYICONDATAW n{};n.cbSize=sizeof(n);n.hWnd=win;n.uID=1;
  if(add&&!trayAdded){n.uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP;n.uCallbackMessage=TRAYMSG;n.hIcon=LoadIconW(nullptr,IDI_APPLICATION);wcscpy_s(n.szTip,L"ASTRALIS Launcher");trayAdded=Shell_NotifyIconW(NIM_ADD,&n)!=FALSE;}
@@ -178,6 +178,7 @@ static void refresh(){
   if(operation==L"Poll"&&code!=0){state=previousState;headline=previousHeadline;detail=previousDetail;percent=previousPercent;}
   else if(state==L"busy"||state==L"checking"||(code!=0&&state!=L"error"))error(L"Update service stopped. Check again.");
   if(state==L"launcher_restart"&&code==0&&operation==L"LauncherInstall"){sync();silentUpgrade(fs::path(detail));return;}
+  if(code==0&&operation==L"Play"&&gameRunning&&hideOnPlay&&uiVisible){hiddenForGame=true;hideToTray();}
   if(code==0&&operation==L"Install")balloon(L"ASTRALIS",tr(L"Игра обновлена и готова к запуску.",L"Game update installed."));
   if(code!=0&&(operation==L"Install"||operation==L"LauncherInstall"))balloon(L"ASTRALIS",tr(L"Не удалось обновить. Откройте клиент для подробностей.",L"Update failed. Open the client for details."));
   if((state==L"update"||state==L"install")&&lastGameNotice!=detail){lastGameNotice=detail;balloon(L"ASTRALIS",tr(L"Доступна новая версия игры.",L"A new game version is available."));}
@@ -210,7 +211,8 @@ static void handle(const std::wstring& msg){
  else if(msg==L"check")start(L"Check");
  else if(msg==L"game"){if(state==L"ready")start(L"Play");else if(state==L"install"||state==L"update")start(L"Install");else if(state==L"error")start(L"Check");}
  else if(msg==L"launcher"&&!available.empty())start(L"LauncherInstall");
- else if(msg==L"choose")chooseFolder();
+ else if(msg==L"choose"){if(!gameRunning)chooseFolder();}
+ else if(msg==L"hideOnPlay:0"||msg==L"hideOnPlay:1"){hideOnPlay=msg.back()==L'1';setFlag(L"no-hide-on-play",!hideOnPlay);sync();}
  else if(msg==L"open")openFolder(root);
  else if(msg==L"repair")start(L"Install");
  else if(msg==L"logs")openFolder(local);
@@ -262,7 +264,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM wp,LPARAM lp){
  case WM_SHOWWINDOW:bounds();break;
  case WM_TIMER:
   if(!uiReady&&GetTickCount64()>deadline){initFail(L"Launcher interface did not initialize.",14);return 0;}
-  if(!smoke&&uiReady){refresh();if(!IsWindow(h))return 0;static ULONGLONG gameCheck=0;if(GetTickCount64()>=gameCheck){gameCheck=GetTickCount64()+2000;bool old=gameRunning;gameRunning=isGameRunning();if(old&&!gameRunning)nextPoll=GetTickCount64();}if(!child&&GetTickCount64()>=nextPoll){nextPoll=GetTickCount64()+60000;start(L"Poll");}sync();}return 0;
+  if(!smoke&&uiReady){refresh();if(!IsWindow(h))return 0;static ULONGLONG gameCheck=0;if(GetTickCount64()>=gameCheck){gameCheck=GetTickCount64()+2000;bool old=gameRunning;gameRunning=isGameRunning();if(old&&!gameRunning){nextPoll=GetTickCount64();if(hiddenForGame){hiddenForGame=false;showWindow();}}}if(!child&&GetTickCount64()>=nextPoll){nextPoll=GetTickCount64()+60000;start(L"Poll");}sync();}return 0;
  case TRAYMSG:if(lp==WM_LBUTTONUP||lp==WM_LBUTTONDBLCLK||lp==NIN_BALLOONUSERCLICK){showWindow();return 0;}if(lp==WM_RBUTTONUP){POINT p;GetCursorPos(&p);HMENU menu=CreatePopupMenu();AppendMenuW(menu,MF_STRING,1,tr(L"Открыть ASTRALIS",L"Open ASTRALIS").c_str());AppendMenuW(menu,MF_STRING,3,tr(L"Проверить обновления",L"Check updates").c_str());AppendMenuW(menu,MF_STRING,2,tr(L"Выход",L"Exit").c_str());SetForegroundWindow(h);int cmd=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,h,nullptr);DestroyMenu(menu);if(cmd==1)showWindow();if(cmd==3)start(L"Check");if(cmd==2){if(!child||operation==L"Poll"){quitting=true;DestroyWindow(h);}else showWindow();}return 0;}break;
  case WM_CLOSE:closeRequest();return 0;
  case WM_DESTROY:KillTimer(h,1);trayIcon(false);PostQuitMessage(exitCode);return 0;
