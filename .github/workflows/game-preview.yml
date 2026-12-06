@@ -1,6 +1,11 @@
 name: Build ASTRALIS game (technical preview)
 on:
   workflow_dispatch:
+  push:
+    branches: [game-bootstrap]
+    paths:
+      - 'game/**'
+      - '.github/workflows/game-preview.yml'
 permissions:
   contents: read
 jobs:
