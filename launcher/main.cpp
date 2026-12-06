@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <memory>
 #include <cwctype>
+#include <iterator>
+#include <cwchar>
 namespace fs=std::filesystem;
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Callback;
@@ -49,14 +51,14 @@ static std::wstring json(const std::wstring& s){
  std::wstring out=L"\"";for(wchar_t c:s){switch(c){case L'\\':out+=L"\\\\";break;case L'"':out+=L"\\\"";break;case L'\n':out+=L"\\n";break;case L'\r':out+=L"\\r";break;case L'\t':out+=L"\\t";break;default:if(c<32)out+=L' ';else out+=c;}}return out+L"\"";
 }
 static std::wstring booljson(bool v){return v?L"true":L"false";}
-static bool exists(const fs::path& p){std::error_code e;return fs::exists(p,e);}
+static bool pathExists(const fs::path& p){std::error_code e;return fs::exists(p,e);}
 static void config(){
  wchar_t b[32768];GetModuleFileNameW(nullptr,b,32768);home=fs::path(b).parent_path();
  PWSTR p=nullptr;if(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&p))){local=fs::path(p)/L"ASTRALIS";CoTaskMemFree(p);}else local=home/L"UserData";
  if(smoke)local=fs::temp_directory_path()/(L"AstralisSmoke-"+std::to_wstring(GetCurrentProcessId()));
  fs::create_directories(local);root=local/L"Game";status=local/L"status.txt";
  auto saved=readText(local/L"folder.txt");if(!saved.empty()&&fs::path(saved).is_absolute())root=saved;
- tray=exists(local/L"tray");autoUpdate=exists(local/L"auto-update");limit=(int)std::clamp(integer(readText(local/L"download-limit.txt")),0LL,1000LL);
+ tray=pathExists(local/L"tray");autoUpdate=pathExists(local/L"auto-update");limit=(int)std::clamp(integer(readText(local/L"download-limit.txt")),0LL,1000LL);
  HKEY key=nullptr;if(RegOpenKeyExW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",0,KEY_QUERY_VALUE,&key)==ERROR_SUCCESS){startup=RegQueryValueExW(key,L"ASTRALIS",nullptr,nullptr,nullptr,nullptr)==ERROR_SUCCESS;RegCloseKey(key);}
 }
 static void log(const std::wstring& s){std::ofstream f(local/L"launcher.log",std::ios::binary|std::ios::app);f<<narrow(s)<<"\n";}
@@ -185,8 +187,8 @@ static void webInit(){
   auto r=env->CreateCoreWebView2Controller(win,Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
   [](HRESULT hr,ICoreWebView2Controller* ctl)->HRESULT{
    if(FAILED(hr)||!ctl){initFail(L"Cannot initialize WebView2 controller.",11);return S_OK;}
-   controller=ctl;controller->get_CoreWebView2(&web);if(!web){initFail(L"Cannot initialize WebView2.",11);return S_OK;}
-   ComPtr<ICoreWebView2Settings> settings;web->get_Settings(&settings);
+   controller=ctl;controller->get_CoreWebView2(web.ReleaseAndGetAddressOf());if(!web){initFail(L"Cannot initialize WebView2.",11);return S_OK;}
+   ComPtr<ICoreWebView2Settings> settings;web->get_Settings(settings.ReleaseAndGetAddressOf());
    if(settings){settings->put_AreDefaultContextMenusEnabled(FALSE);settings->put_AreDevToolsEnabled(FALSE);settings->put_IsStatusBarEnabled(FALSE);settings->put_AreHostObjectsAllowed(FALSE);settings->put_IsZoomControlEnabled(FALSE);}
    ComPtr<ICoreWebView2_3> web3;if(FAILED(web.As(&web3))||FAILED(web3->SetVirtualHostNameToFolderMapping(L"astralis.local",(home/L"ui").c_str(),COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY))){initFail(L"Local UI mapping failed.",12);return S_OK;}
    EventRegistrationToken tok{};
@@ -216,7 +218,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int){
  smoke=std::wstring(cmd).find(L"--smoke-test")!=std::wstring::npos;
  CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);SetProcessDPIAware();
  try{
-  config();if(!exists(home/L"ui"/L"index.html")||!exists(home/L"updater.ps1")||!exists(home/L"apply-update.ps1")){CoUninitialize();return 3;}
+  config();if(!pathExists(home/L"ui"/L"index.html")||!pathExists(home/L"updater.ps1")||!pathExists(home/L"apply-update.ps1")){CoUninitialize();return 3;}
   if(!smoke){instanceMutex=CreateMutexW(nullptr,TRUE,L"Local\\ASTRALIS_Launcher_v1");if(GetLastError()==ERROR_ALREADY_EXISTS){HWND other=FindWindowW(L"AstralisLauncher3",nullptr);if(other){ShowWindow(other,SW_RESTORE);SetForegroundWindow(other);}if(instanceMutex)CloseHandle(instanceMutex);CoUninitialize();return 0;}}
   WNDCLASSW wc{};wc.hInstance=inst;wc.lpfnWndProc=proc;wc.lpszClassName=L"AstralisLauncher3";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);RegisterClassW(&wc);
   RECT work{};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);int width=std::min(1240,(int)(work.right-work.left-32)),height=width*700/1240;if(height>work.bottom-work.top-32){height=work.bottom-work.top-32;width=height*1240/700;}
