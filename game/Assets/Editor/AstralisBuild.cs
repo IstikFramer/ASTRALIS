@@ -17,6 +17,11 @@ namespace Astralis.Editor
         public static void Build()
         {
             Directory.CreateDirectory("Assets/Scenes");
+            Directory.CreateDirectory("Assets/Resources");
+            AssetDatabase.Refresh();
+            if(AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/WorldMaterial.mat")==null)
+                AssetDatabase.CreateAsset(new Material(Shader.Find("Standard")), "Assets/Resources/WorldMaterial.mat");
+            AssetDatabase.SaveAssets();
             PlayerSettings.companyName = "ASTRALIS";
             PlayerSettings.productName = "ASTRALIS";
             PlayerSettings.bundleVersion = "0.0.1";
