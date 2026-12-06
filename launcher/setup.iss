@@ -1,7 +1,7 @@
 [Setup]
 AppId=ASTRALIS.Launcher
 AppName=ASTRALIS Launcher
-AppVersion=0.1.0
+AppVersion=0.2.0
 DefaultDirName={localappdata}\Programs\ASTRALIS Launcher
 DefaultGroupName=ASTRALIS
 PrivilegesRequired=lowest
@@ -17,7 +17,7 @@ CloseApplications=yes
 RestartApplications=no
 [Files]
 Source: "..\build\ASTRALIS_Launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\build\hero.png"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\landscape.png"; DestDir: "{app}"; Flags: ignoreversion
 Source: "updater.ps1"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{group}\ASTRALIS Launcher"; Filename: "{app}\ASTRALIS_Launcher.exe"
