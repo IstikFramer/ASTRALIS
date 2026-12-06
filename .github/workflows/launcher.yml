@@ -81,6 +81,9 @@ jobs:
       - name: Test updater
         shell: powershell
         run: ./scripts/Test-Updater.ps1
+      - name: Verify installed game executable handoff
+        shell: powershell
+        run: ./scripts/Test-GameLaunch.ps1
       - name: Build installer
         shell: pwsh
         run: |
