@@ -51,18 +51,29 @@ jobs:
       - name: Report available disk space
         shell: pwsh
         run: Get-PSDrive C | Format-List
+      - name: Compile Flax.Build directly with pinned .NET 8
+        working-directory: engine
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $env:DOTNET_ROOT 'sdk/8.0.428/Sdks'
+          if (!(Test-Path (Join-Path $sdk 'Microsoft.NET.Sdk/Sdk'))) { throw 'Pinned SDK files missing' }
+          "MSBuildSDKsPath=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $env:MSBuildSDKsPath = $sdk
+          dotnet build Source/Tools/Flax.Build/Flax.Build.csproj -c Release -r win-x64 --self-contained false --verbosity minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Flax.Build compilation failed' }
+          if (!(Test-Path Binaries/Tools/Flax.Build.exe)) { throw 'Flax.Build executable missing' }
       - name: Build native Flax editor
         working-directory: engine
         shell: pwsh
         run: |
-          .\Development\Scripts\Windows\CallBuildTool.bat -build -log -printSDKs -dotnet=8 -arch=x64 -platform=Windows -configuration=Development -buildtargets=FlaxEditor
+          .\Binaries\Tools\Flax.Build.exe -build -log -printSDKs -dotnet=8 -arch=x64 -platform=Windows -configuration=Development -buildtargets=FlaxEditor
           if ($LASTEXITCODE -ne 0) { throw 'Flax editor build failed' }
           if (!(Test-Path Binaries/Editor/Win64/Development/FlaxEditor.exe)) { throw 'Editor executable missing' }
       - name: Build Windows runtime
         working-directory: engine
         shell: pwsh
         run: |
-          .\Development\Scripts\Windows\CallBuildTool.bat -build -log -printSDKs -dotnet=8 -arch=x64 -platform=Windows -configuration=Release -buildtargets=FlaxGame
+          .\Binaries\Tools\Flax.Build.exe -build -log -printSDKs -dotnet=8 -arch=x64 -platform=Windows -configuration=Release -buildtargets=FlaxGame
           if ($LASTEXITCODE -ne 0) { throw 'Flax runtime build failed' }
       - name: Cook ASTRALIS release
         shell: pwsh
