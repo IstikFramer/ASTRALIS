@@ -1,0 +1,31 @@
+{
+  "ID": "59c61ccefa984587af7b9dbe5d786a01",
+  "TypeName": "FlaxEngine.SceneAsset",
+  "EngineBuild": 6705,
+  "Data": [
+    {
+      "ID": "59c61ccefa984587af7b9dbe5d786a01",
+      "TypeName": "FlaxEngine.Scene",
+      "Name": "Start"
+    },
+    {
+      "ID": "59c61ccefa984587af7b9dbe5d786a05",
+      "TypeName": "FlaxEngine.Camera",
+      "ParentID": "59c61ccefa984587af7b9dbe5d786a01",
+      "Name": "Menu Camera"
+    },
+    {
+      "ID": "59c61ccefa984587af7b9dbe5d786a06",
+      "TypeName": "FlaxEngine.UICanvas",
+      "ParentID": "59c61ccefa984587af7b9dbe5d786a01",
+      "Name": "ASTRALIS Interface",
+      "V": {}
+    },
+    {
+      "ID": "59c61ccefa984587af7b9dbe5d786a07",
+      "TypeName": "AstralisMenu",
+      "ParentID": "59c61ccefa984587af7b9dbe5d786a06",
+      "V": {}
+    }
+  ]
+}
