@@ -10,12 +10,13 @@ $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
 $utf8=New-Object System.Text.UTF8Encoding($false)
-$base='https://github.com/IstikFramer/ASTRALIS/releases/download/game-current/'
+$base='https://github.com/IstikFramer/ASTRALIS-Game/releases/download/game-current/'
 $script:launcherAvailable='?'
+$script:gameVersion='?';$script:installedGame='?'
 $script:newsTitle='';$script:newsNotes='';$script:updateNotes='';$script:updateSize=0
 $script:received=[long]0;$script:total=[long]0;$script:rate=[long]0;$script:eta=-1;$script:phase=''
 function Report($state,$percent,$title,$detail) {
- $data=@($state,[string]$percent,($title -replace '[\r\n]',' '),($detail -replace '[\r\n]',' '),$script:launcherAvailable,($script:newsTitle -replace '[\r\n]',' '),($script:newsNotes -replace '[\r\n]',' '),($script:updateNotes -replace '[\r\n]',' '),$script:updateSize,$script:received,$script:total,$script:rate,$script:eta,$script:phase) -join [Environment]::NewLine
+ $data=@($state,[string]$percent,($title -replace '[\r\n]',' '),($detail -replace '[\r\n]',' '),$script:launcherAvailable,($script:newsTitle -replace '[\r\n]',' '),($script:newsNotes -replace '[\r\n]',' '),($script:updateNotes -replace '[\r\n]',' '),$script:updateSize,$script:received,$script:total,$script:rate,$script:eta,$script:phase,$script:gameVersion,$script:installedGame) -join [Environment]::NewLine
  $tmp="$Status.tmp"
  [IO.File]::WriteAllText($tmp,$data,$utf8)
  for($i=0;$i -lt 10;$i++){
@@ -52,7 +53,7 @@ function TestManifest($m){
   $seen[$p]=$true
   if([string]$f.path -ieq [string]$m.entrypoint){$found=$true}
  }
- if(!$found -or [string]$m.entrypoint -notmatch '\.exe$'){throw 'Invalid game executable.'}
+ if(!$found -or [string]$m.entrypoint -cne 'ASTRALIS.exe'){throw 'Invalid game executable.'}
 }
 function GetManifest {
  if($FixtureDirectory){return (Get-Content -LiteralPath (Join-Path $FixtureDirectory 'game-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json)}
@@ -123,6 +124,7 @@ try {
  try{$locked=$mutex.WaitOne(0)}catch [Threading.AbandonedMutexException]{$locked=$true}
  if(!$locked){throw 'Another update is already running.'}
  $active=Active
+ $script:installedGame=if($active){[string](LocalManifest $active).version}else{''}
  $runningFile=Join-Path $Root 'running.pid'
  if($Mode -in @('Play','Install','LauncherInstall') -and (Test-Path -LiteralPath $runningFile)){
   $oldPid=0
@@ -166,6 +168,7 @@ try {
  }
  Report 'busy' 0 'CONNECTING' 'Checking the release channel...'
  $m=GetManifest
+ $script:gameVersion=if($m){[string]$m.version}else{''}
  if(!$m){
   if($active){$local=LocalManifest $active;Report 'ready' 100 'PLAY' ('Installed '+$local.version+' | Offline release channel')}
   else{Report 'unreleased' 0 'AWAITING GAME RELEASE' 'Launcher online. The first game build is not published yet.'}
@@ -233,6 +236,7 @@ try {
   throw
  }
  if($backup){Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue}
+ $script:installedGame=[string]$m.version
  $script:phase='complete';$script:rate=0;$script:eta=0
  Report 'ready' 100 'PLAY' ('Installed '+$m.version+' | Verified')
  exit 0
