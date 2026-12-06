@@ -46,3 +46,5 @@ try{
  Run Check error $false
  Write-Host 'PASS: fresh install, check, changed-file update, hash rejection, rollback, unsafe-path rejection.'
 }finally{Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue}
+# All assertions succeeded. Do not propagate the intentional negative-test exit code.
+exit 0
