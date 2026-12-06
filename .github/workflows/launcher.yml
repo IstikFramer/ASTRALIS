@@ -18,27 +18,37 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Generate and rasterize landscape
+      - name: Fetch WebView2 SDK and prepare UI assets
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force build | Out-Null
-          npm install --prefix .ci-tools --no-audit --no-fund sharp@0.34.5
-          if ($LASTEXITCODE -ne 0) { throw 'Sharp installation failed' }
-          node launcher/landscape.cjs build/landscape.svg
-          if ($LASTEXITCODE -ne 0) { throw 'Landscape generation failed' }
-          node -e "require('./.ci-tools/node_modules/sharp')('build/landscape.svg').resize(1600,933,{fit:'cover'}).png().toFile('build/landscape.png').catch(e=>{console.error(e);process.exit(1)})"
-          if ($LASTEXITCODE -ne 0) { throw 'Artwork export failed' }
-          Copy-Item launcher/updater.ps1 build/updater.ps1
+          New-Item -ItemType Directory -Force build/ui | Out-Null
+          nuget install Microsoft.Web.WebView2 -Version 1.0.2903.40 -OutputDirectory .deps -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw 'WebView2 SDK restore failed' }
+          Copy-Item .deps/Microsoft.Web.WebView2.1.0.2903.40/build/native/x64/WebView2Loader.dll build/
+          Copy-Item launcher/ui/* build/ui/
+          node --check build/ui/app.js
+          if ($LASTEXITCODE -ne 0) { throw 'UI script syntax check failed' }
+          curl.exe -fL --retry 3 --max-time 120 'https://www.peppercarrot.com/0_sources/0ther/wallpapers/hi-res/2023-04-26_Episode-38-The-Healer-landscape_by-David-Revoy.jpg' -o build/ui/scene0.jpg
+          if ($LASTEXITCODE -ne 0) { throw 'First landscape download failed' }
+          curl.exe -fL --retry 3 --max-time 120 'https://www.peppercarrot.com/0_sources/0ther/wallpapers/hi-res/2022-12-18_Point-of-View_by-David-Revoy.jpg' -o build/ui/scene1.jpg
+          if ($LASTEXITCODE -ne 0) { throw 'Second landscape download failed' }
+          foreach ($image in @('build/ui/scene0.jpg','build/ui/scene1.jpg')) {
+            $bytes=[IO.File]::ReadAllBytes((Resolve-Path $image))
+            if ($bytes.Length -lt 100000 -or $bytes[0] -ne 255 -or $bytes[1] -ne 216) { throw "Invalid landscape: $image" }
+          }
+          curl.exe -fL --retry 3 --max-time 120 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -o build/MicrosoftEdgeWebview2Setup.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime bootstrapper download failed' }
+          $sig=Get-AuthenticodeSignature build/MicrosoftEdgeWebview2Setup.exe
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw 'Invalid Microsoft runtime signature' }
+          Copy-Item launcher/updater.ps1,launcher/apply-update.ps1 build/
+          Set-Content build/launcher-version.txt '0.3.0' -Encoding ascii
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
       - name: Compile C++ launcher
         shell: cmd
-        run: cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 launcher\main.cpp /Fe:build\ASTRALIS_Launcher.exe /link /SUBSYSTEM:WINDOWS gdiplus.lib ole32.lib shell32.lib user32.lib gdi32.lib uuid.lib
-      - name: Smoke test native launcher and rendering
+        run: cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 /I.deps\Microsoft.Web.WebView2.1.0.2903.40\build\native\include launcher\main.cpp /Fe:build\ASTRALIS_Launcher.exe /link /SUBSYSTEM:WINDOWS ole32.lib shell32.lib user32.lib gdi32.lib uuid.lib dwmapi.lib advapi32.lib
+      - name: Smoke test WebView2 UI and loaded artwork
         shell: pwsh
         run: |
           $p = Start-Process -FilePath (Resolve-Path build/ASTRALIS_Launcher.exe).Path -ArgumentList '--smoke-test' -Wait -PassThru
@@ -67,10 +77,13 @@ jobs:
           if (!(Test-Path $exe)) { throw 'Installed executable missing' }
           $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Installed launcher smoke test failed: $($p.ExitCode)" }
+      - name: Test silent installation and rollback
+        shell: powershell
+        run: ./scripts/Test-SilentUpgrade.ps1
       - name: Package portable build and checksums
         shell: pwsh
         run: |
-          Compress-Archive -Path build/ASTRALIS_Launcher.exe,build/landscape.png,build/updater.ps1 -DestinationPath dist/ASTRALIS_Launcher_Portable.zip -Force
+          Compress-Archive -Path build/ASTRALIS_Launcher.exe,build/WebView2Loader.dll,build/launcher-version.txt,build/ui,build/updater.ps1,build/apply-update.ps1 -DestinationPath dist/ASTRALIS_Launcher_Portable.zip -Force
           Get-ChildItem dist -File | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() )  $($_.Name)" } | Set-Content dist/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
@@ -81,14 +94,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = 'launcher-v0.2.1'
+          $tag = 'launcher-v0.3.0'
           gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title 'ASTRALIS Launcher 0.2.1' --notes 'Maintenance release for real launcher self-update testing. No game release yet.' --latest dist/ASTRALIS_Launcher_Setup.exe dist/ASTRALIS_Launcher_Portable.zip dist/SHA256SUMS.txt
+            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title 'ASTRALIS Launcher 0.3.0' --notes 'WebView2 visual overhaul, bilingual settings, automatic update dialog, measured download speed and ETA, silent install and restart. Game release pending.' --latest dist/ASTRALIS_Launcher_Setup.exe dist/ASTRALIS_Launcher_Portable.zip dist/SHA256SUMS.txt
           } else {
             gh release upload $tag --repo $env:GITHUB_REPOSITORY --clobber dist/ASTRALIS_Launcher_Setup.exe dist/ASTRALIS_Launcher_Portable.zip dist/SHA256SUMS.txt
           }
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release publication failed' }
-      - name: Verify real upgrade from public launcher 0.2.0
+      - name: Verify real upgrade from public launcher 0.2.1
         shell: powershell
         run: ./scripts/Test-ReleaseUpgrade.ps1
+      - name: Verify measured streaming download from published release
+        shell: powershell
+        run: ./scripts/Test-StreamingUpgrade.ps1
