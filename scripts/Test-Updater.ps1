@@ -22,7 +22,11 @@ try{
  [IO.File]::WriteAllText((Join-Path $source 'data.txt'),'first version')
  & $pack -GameDirectory $source -OutputDirectory $fixture -Version '0.1.0'
  Run Check install
+ $lines=@(Get-Content -LiteralPath $status -Encoding UTF8)
+ Assert ($lines[14] -eq '0.1.0' -and !$lines[15]) 'Available game version not reported correctly'
  Run Install ready
+ $lines=@(Get-Content -LiteralPath $status -Encoding UTF8)
+ Assert ($lines[14] -eq '0.1.0' -and $lines[15] -eq '0.1.0') 'Installed game version not reported correctly'
  Assert ((Get-Content (Join-Path $install 'active.txt') -Raw) -eq '0.1.0') 'Initial activation failed'
  Run Check ready
  Run Poll ready
