@@ -11,6 +11,8 @@ function Assert($condition,$message){if(!$condition){throw $message}}
 function Run($mode,$expected,$success=$true){
  & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $updater -Mode $mode -Root $install -Status $status -FixtureDirectory $fixture
  $code=$LASTEXITCODE
+ Write-Host ("Mode $mode | Expected $expected | Exit $code")
+ if(Test-Path -LiteralPath $status){Get-Content -LiteralPath $status | Write-Host}
  Assert (($code -eq 0) -eq $success) "Unexpected updater exit: $code"
  Assert ((Get-Content -LiteralPath $status)[0] -eq $expected) "Unexpected status: $(Get-Content -LiteralPath $status -Raw)"
 }
