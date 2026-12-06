@@ -23,7 +23,7 @@ namespace Astralis
         }
         Material Mat(Color c)
         {
-            var m=new Material(Shader.Find("Standard"));m.color=c;return m;
+            var m=new Material(Resources.Load<Material>("WorldMaterial"));m.color=c;return m;
         }
         GameObject Shape(PrimitiveType type,string label,Vector3 position,Vector3 scale,Material material,Transform parent=null,bool collision=false)
         {
