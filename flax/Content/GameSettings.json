@@ -1,0 +1,13 @@
+{
+  "ID": "59c61ccefa984587af7b9dbe5d786a02",
+  "TypeName": "FlaxEditor.Content.Settings.GameSettings",
+  "EngineBuild": 6705,
+  "Data": {
+    "ProductName": "ASTRALIS",
+    "CompanyName": "ASTRALIS",
+    "FirstScene": "59c61ccefa984587af7b9dbe5d786a01",
+    "NoSplashScreen": true,
+    "GameCooking": "59c61ccefa984587af7b9dbe5d786a03",
+    "WindowsPlatform": "59c61ccefa984587af7b9dbe5d786a04"
+  }
+}
