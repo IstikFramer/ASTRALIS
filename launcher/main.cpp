@@ -36,8 +36,6 @@ static void config(){
  wchar_t b[32768];GetModuleFileNameW(nullptr,b,32768);home=fs::path(b).parent_path();
  PWSTR p=nullptr;if(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&p))){local=fs::path(p)/L"ASTRALIS";CoTaskMemFree(p);}else local=home/L"UserData";
  fs::create_directories(local);root=local/L"Game";status=local/L"status.txt";
- std::wifstream in(local/L"folder.txt",std::ios::binary);
- if(in){std::wstring s;std::getline(in,s);if(!s.empty()&&fs::path(s).is_absolute())root=s;}
 }
 static void setError(const std::wstring& text){state=L"error";headline=L"OPERATION FAILED";detail=text;percent=0;}
 static void start(const wchar_t* mode){
@@ -216,7 +214,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR cmd,int){
    HANDLE one=CreateMutexW(nullptr,TRUE,L"Local\\ASTRALIS_Launcher_v1");
    if(GetLastError()==ERROR_ALREADY_EXISTS){if(one)CloseHandle(one);hero.reset();GdiplusShutdown(token);CoUninitialize();return 0;}
    WNDCLASSW wc{};wc.hInstance=inst;wc.lpfnWndProc=proc;wc.lpszClassName=L"AstralisLauncher";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);RegisterClassW(&wc);
-   RECT work;SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);int width=std::min(1200,work.right-work.left-32),height=width*H/W;
+   RECT work;SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);int width=std::min(1200,(int)(work.right-work.left-32)),height=width*H/W;
    if(height>work.bottom-work.top-32){height=work.bottom-work.top-32;width=height*W/H;}
    win=CreateWindowExW(0,wc.lpszClassName,L"ASTRALIS Launcher",WS_POPUP|WS_MINIMIZEBOX|WS_SYSMENU,work.left+(work.right-work.left-width)/2,work.top+(work.bottom-work.top-height)/2,width,height,nullptr,nullptr,inst,nullptr);
    if(!win)result=5;else{ShowWindow(win,SW_SHOW);SetTimer(win,1,33,nullptr);start(L"Check");MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}}
