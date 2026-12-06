@@ -48,3 +48,28 @@ jobs:
           name: ASTRALIS-Technical-0.0.1
           path: build/
           if-no-files-found: error
+  smoke-windows:
+    needs: unity
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ASTRALIS-Technical-0.0.1
+          path: preview
+      - name: Run actual Unity player and enter the world
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem preview -Recurse -Filter ASTRALIS.exe -File | Select-Object -First 1
+          if (!$exe) { throw 'Unity executable missing' }
+          $log = Join-Path $env:RUNNER_TEMP 'unity-player.log'
+          $p = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -ArgumentList @('-batchmode','-nographics','-astralis-smoke','-logFile',('"' + $log + '"')) -PassThru
+          if (!$p.WaitForExit(90000)) { $p.Kill(); throw 'Unity player startup timed out' }
+          if (Test-Path $log) { Get-Content $log | Write-Host }
+          if ($p.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'ASTRALIS_WORLD_READY' -SimpleMatch -Quiet)) { throw 'Unity world startup smoke test failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Unity-player-log
+          path: ${{ runner.temp }}/unity-player.log
+          if-no-files-found: warn
