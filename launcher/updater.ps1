@@ -14,7 +14,7 @@ function Report($state,$percent,$title,$detail) {
  $tmp="$Status.tmp"
  [IO.File]::WriteAllText($tmp,$data,$utf8)
  for($i=0;$i -lt 10;$i++){
-  try { if([IO.File]::Exists($Status)){[IO.File]::Replace($tmp,$Status,$null)}else{[IO.File]::Move($tmp,$Status)};return }catch{Start-Sleep -Milliseconds 40}
+  try { if([IO.File]::Exists($Status)){[IO.File]::Replace($tmp,$Status,"$Status.bak");Remove-Item -LiteralPath "$Status.bak" -Force -ErrorAction SilentlyContinue}else{[IO.File]::Move($tmp,$Status)};return }catch{Start-Sleep -Milliseconds 40}
  }
  throw 'Cannot write launcher status.'
 }
@@ -36,7 +36,7 @@ function Active {
  }
  return $null
 }
-function LocalManifest($p){return (Get-Content -LiteralPath (Join-Path $p '.installed.json') -Raw | ConvertFrom-Json)}
+function LocalManifest($p){return (Get-Content -LiteralPath (Join-Path $p '.installed.json') -Raw -Encoding UTF8 | ConvertFrom-Json)}
 function TestManifest($m){
  if($m.schema -ne 1 -or [string]$m.version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([\-][a-zA-Z0-9.-]+)?$' -or !$m.files -or $m.files.Count -gt 100000){throw 'Invalid game manifest.'}
  $seen=@{}; $found=$false
@@ -50,7 +50,7 @@ function TestManifest($m){
  if(!$found -or [string]$m.entrypoint -notmatch '\.exe$'){throw 'Invalid game executable.'}
 }
 function GetManifest {
- if($FixtureDirectory){return (Get-Content -LiteralPath (Join-Path $FixtureDirectory 'game-manifest.json') -Raw | ConvertFrom-Json)}
+ if($FixtureDirectory){return (Get-Content -LiteralPath (Join-Path $FixtureDirectory 'game-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json)}
  try {return (Invoke-RestMethod -Uri ($base+'game-manifest.json') -TimeoutSec 30 -UserAgent 'ASTRALIS-Launcher/0.1')}
  catch {
   if($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404){return $null}
@@ -133,7 +133,7 @@ try {
   $stage=$null
   $pointer=Join-Path $Root 'active.txt';$tmp="$pointer.tmp"
   [IO.File]::WriteAllText($tmp,[string]$m.version,$utf8)
-  if([IO.File]::Exists($pointer)){[IO.File]::Replace($tmp,$pointer,$null)}else{[IO.File]::Move($tmp,$pointer)}
+  if([IO.File]::Exists($pointer)){[IO.File]::Replace($tmp,$pointer,"$pointer.bak");Remove-Item -LiteralPath "$pointer.bak" -Force -ErrorAction SilentlyContinue}else{[IO.File]::Move($tmp,$pointer)}
  }catch{
   if($backup -and (Test-Path -LiteralPath $backup)){
    if(Test-Path -LiteralPath $dest){Remove-Item -LiteralPath $dest -Recurse -Force}
@@ -146,6 +146,7 @@ try {
  exit 0
 }catch{
  $message=$_.Exception.Message
+ [Console]::Error.WriteLine(($message+" | "+$_.ScriptStackTrace))
  if($stage -and (Test-Path -LiteralPath $stage)){Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue}
  try{Report 'error' 0 'OPERATION FAILED' $message}catch{}
  exit 1
