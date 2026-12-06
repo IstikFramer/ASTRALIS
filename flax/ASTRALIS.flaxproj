@@ -1,0 +1,14 @@
+{
+  "Name": "ASTRALIS",
+  "Version": "0.1.0",
+  "Company": "ASTRALIS",
+  "GameTarget": "GameTarget",
+  "EditorTarget": "GameEditorTarget",
+  "References": [
+    {
+      "Name": "$(EnginePath)/Flax.flaxproj"
+    }
+  ],
+  "DefaultScene": "59c61ccefa984587af7b9dbe5d786a01",
+  "MinEngineVersion": "1.10.6705"
+}
