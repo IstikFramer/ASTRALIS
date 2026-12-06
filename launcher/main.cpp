@@ -175,6 +175,7 @@ static void refresh(){
  if(!available.empty()&&available!=lastLauncherNotice&&operation!=L"LauncherInstall"){lastLauncherNotice=available;notifyUpdate();}
  if(WaitForSingleObject(child,0)==WAIT_OBJECT_0){
   DWORD code=0;GetExitCodeProcess(child,&code);CloseHandle(child);child=nullptr;failures=code==0?0:std::min(5u,failures+1);nextPoll=GetTickCount64()+60000ULL*(1ULL<<std::min(3u,failures));gameRunning=isGameRunning();
+  if(hiddenForGame&&!gameRunning)showWindow();
   if(operation==L"Poll"&&code!=0){state=previousState;headline=previousHeadline;detail=previousDetail;percent=previousPercent;}
   else if(state==L"busy"||state==L"checking"||(code!=0&&state!=L"error"))error(L"Update service stopped. Check again.");
   if(state==L"launcher_restart"&&code==0&&operation==L"LauncherInstall"){sync();silentUpgrade(fs::path(detail));return;}
