@@ -30,7 +30,7 @@ static int percent=0, hover=-1;
 static bool settings=false;
 static float elapsed=0;
 static constexpr int W=1200,H=700;
-static constexpr wchar_t VERSION[]=L"0.2.0";
+static constexpr wchar_t VERSION[]=L"0.2.1";
 static std::wstring quote(const std::wstring& s){return L"\""+s+L"\"";}
 static std::wstring widen(const std::string& s){
  if(s.empty()) return {};
@@ -134,7 +134,7 @@ static void scene(Graphics& g){
  text(g,L"A S T R A L I S",72,19,24,ivory,FontStyleBold,300);
  text(g,L"LAUNCHER",310,28,11,muted,FontStyleRegular,100);
  button(g,1,996,18,102,34,L"SETTINGS");button(g,2,1107,18,36,34,L"–");button(g,3,1152,18,36,34,L"×");
- if(!launcherAvailable.empty())button(g,10,793,18,191,34,L"LAUNCHER UPDATE",true,!child);
+ if(!launcherAvailable.empty())button(g,10,793,18,191,34,L"UPDATE "+launcherAvailable,true,!child);
  text(g,L"THE FRONTIER",49,198,16,accent,FontStyleBold,400);line(g,accent,2,53,235,105,235);
  text(g,L"Beyond the",42,244,60,ivory,FontStyleBold,630);text(g,L"horizon.",42,308,70,ivory,FontStyleBold,580);
  text(g,L"An undiscovered world lies ahead.",49,410,19,ivory,FontStyleRegular,530);
@@ -150,7 +150,7 @@ static void scene(Graphics& g){
  button(g,4,782,600,108,52,L"CHECK",false,!child);
  std::wstring label=busy?L"WORKING...":state==L"ready"?L"PLAY  →":state==L"install"?L"INSTALL  →":state==L"update"?L"UPDATE  →":state==L"unreleased"?L"COMING SOON":L"CHECK AGAIN";
  button(g,5,906,600,260,52,label,true,!child&&state!=L"unreleased");
- centered(g,L"Launcher 0.2.0  /  Windows x64",906,661,260,25,11,muted);
+ centered(g,L"Launcher 0.2.1  /  Windows x64",906,661,260,25,11,muted);
  if(settings){
   rect(g,Color(160,6,14,19),0,0,1200,700);rect(g,Color(255,19,35,41),260,147,680,403);line(g,accent,2,260,147,940,147);
   text(g,L"Settings",289,173,32,ivory,FontStyleBold);
