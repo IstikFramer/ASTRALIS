@@ -41,7 +41,26 @@ jobs:
           $sig=Get-AuthenticodeSignature build/MicrosoftEdgeWebview2Setup.exe
           if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw 'Invalid Microsoft runtime signature' }
           Copy-Item launcher/updater.ps1,launcher/apply-update.ps1 build/
-          Set-Content build/launcher-version.txt '0.3.0' -Encoding ascii
+          Set-Content build/launcher-version.txt '0.4.0' -Encoding ascii
+      - name: Produce and validate local cinematic media
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg install failed' }
+            $env:Path += ";C:\ProgramData\chocolatey\bin"
+          }
+          foreach ($n in 0,1) {
+            $filter = "scale=2560:1440:force_original_aspect_ratio=increase,crop=2560:1440,zoompan=z='1.02+0.05*(1-cos(2*PI*on/288))/2':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=288:s=1280x720:fps=24"
+            ffmpeg -hide_banner -loglevel error -y -i "build/ui/scene$n.jpg" -vf $filter -frames:v 288 -an -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p -movflags +faststart "build/ui/scene$n.mp4"
+            if ($LASTEXITCODE -ne 0) { throw "Video $n encode failed" }
+            ffmpeg -v error -i "build/ui/scene$n.mp4" -f null -
+            if ($LASTEXITCODE -ne 0) { throw "Video $n decode failed" }
+          }
+          python scripts/Make-Ambient.py build/ui/ambient.wav
+          if ($LASTEXITCODE -ne 0) { throw 'Ambient soundtrack generation failed' }
+          ffmpeg -v error -i build/ui/ambient.wav -f null -
+          if ($LASTEXITCODE -ne 0) { throw 'Ambient soundtrack decode failed' }
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
@@ -53,6 +72,12 @@ jobs:
         run: |
           $p = Start-Process -FilePath (Resolve-Path build/ASTRALIS_Launcher.exe).Path -ArgumentList '--smoke-test' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Launcher smoke test failed: $($p.ExitCode)" }
+      - name: Verify background WebView2 suspension
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path build/ASTRALIS_Launcher.exe).Path -ArgumentList '--background-smoke' -PassThru
+          if (!$p.WaitForExit(80000)) { $p.Kill(); throw 'Background test timeout' }
+          if ($p.ExitCode -ne 0) { throw "Background WebView2 test failed: $($p.ExitCode)" }
       - name: Test updater
         shell: powershell
         run: ./scripts/Test-Updater.ps1
@@ -94,15 +119,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = 'launcher-v0.3.0'
+          $tag = 'launcher-v0.4.0'
           gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title 'ASTRALIS Launcher 0.3.0' --notes 'WebView2 visual overhaul, bilingual settings, automatic update dialog, measured download speed and ETA, silent install and restart. Game release pending.' --latest dist/ASTRALIS_Launcher_Setup.exe dist/ASTRALIS_Launcher_Portable.zip dist/SHA256SUMS.txt
+            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title 'ASTRALIS Launcher 0.4.0' --notes 'Live Client: resident tray mode, background renderer suspension, Windows notifications, opt-in automatic launcher updates, cinematic video loops, original ambient audio and improved download telemetry. Game development is next.' --latest dist/ASTRALIS_Launcher_Setup.exe dist/ASTRALIS_Launcher_Portable.zip dist/SHA256SUMS.txt
           } else {
             gh release upload $tag --repo $env:GITHUB_REPOSITORY --clobber dist/ASTRALIS_Launcher_Setup.exe dist/ASTRALIS_Launcher_Portable.zip dist/SHA256SUMS.txt
           }
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release publication failed' }
-      - name: Verify real upgrade from public launcher 0.2.1
+      - name: Verify real upgrade from public launcher 0.3.0
         shell: powershell
         run: ./scripts/Test-ReleaseUpgrade.ps1
       - name: Verify measured streaming download from published release
