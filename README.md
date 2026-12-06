@@ -2,7 +2,7 @@
 
 Native Windows x64 launcher for the upcoming anime action RPG.
 
-## Launcher 0.4.1 — Game Integration
+## Launcher 0.4.2 — Game Handoff
 
 - C++17 / Win32 / Microsoft Edge WebView2 with packaged local HTML, CSS and JavaScript. No remote page can issue native bridge commands.
 - Resident tray mode is enabled by default; close the window to keep polling. Use the tray context menu to exit completely. Optional Windows startup opens the client in the tray.
@@ -13,6 +13,8 @@ Native Windows x64 launcher for the upcoming anime action RPG.
 - Russian and English UI, news, logs, cache cleanup and graphics/media controls.
 
 [Launcher releases](https://github.com/IstikFramer/ASTRALIS/releases)
+
+- Game language is passed on launch, early process exit is reported, and an installation disk-space check runs before staging files. The client can hide in the tray during gameplay and reopen after exit. The isolated Windows launch fixture tests these updater launch guards; it is not a game release.
 
 ## Game
 
