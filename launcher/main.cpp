@@ -107,7 +107,7 @@ static void silentUpgrade(const fs::path& installer){
  try{
   auto dir=local/(L"apply-"+std::to_wstring(GetCurrentProcessId()));fs::create_directories(dir);
   auto helper=dir/L"apply-update.ps1";fs::copy_file(home/L"apply-update.ps1",helper,fs::copy_options::overwrite_existing);
-  auto args=L"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "+quote(helper.wstring())+L" -Installer "+quote(installer.wstring())+L" -InstallDirectory "+quote(home.wstring())+L" -WaitPid "+std::to_wstring(GetCurrentProcessId())+L" -LogDirectory "+quote(local.wstring());
+  auto args=L"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "+quote(helper.wstring())+L" -Installer "+quote(installer.wstring())+L" -InstallDirectory "+quote(home.wstring())+L" -WaitPid "+std::to_wstring(GetCurrentProcessId())+L" -LogDirectory "+quote(local.wstring())+L" -ExpectedVersion "+quote(available);
   HANDLE h=spawn(psPath(),args,CREATE_NO_WINDOW|CREATE_NEW_PROCESS_GROUP);
   if(!h){error(L"Unable to start silent installer.");return;}CloseHandle(h);
   quitting=true;DestroyWindow(win);
@@ -151,7 +151,7 @@ static void closeRequest(){
  quitting=true;DestroyWindow(win);
 }
 static void handle(const std::wstring& msg){
- if(msg==L"ui-ready"){uiReady=true;if(smoke){exitCode=0;DestroyWindow(win);}else{sync();start(L"Check");}return;}
+ if(msg==L"ui-ready"){uiReady=true;if(smoke){exitCode=0;DestroyWindow(win);}else{sync();auto result=readText(local/L"update-result.txt");if(!result.empty()){std::error_code e;fs::remove(local/L"update-result.txt",e);toast(result==L"success"?L"Launcher updated successfully.":L"Previous version restored or update failed. See update log.");}start(L"Check");}return;}
  if(msg==L"ui-error"){if(smoke){exitCode=13;DestroyWindow(win);}else error(L"Background resources are missing.");return;}
  if(smoke)return;
  if(msg==L"drag"){ReleaseCapture();SendMessageW(win,WM_NCLBUTTONDOWN,HTCAPTION,0);}
