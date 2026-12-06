@@ -123,6 +123,14 @@ try {
  try{$locked=$mutex.WaitOne(0)}catch [Threading.AbandonedMutexException]{$locked=$true}
  if(!$locked){throw 'Another update is already running.'}
  $active=Active
+ $runningFile=Join-Path $Root 'running.pid'
+ if($Mode -in @('Play','Install','LauncherInstall') -and (Test-Path -LiteralPath $runningFile)){
+  $oldPid=0
+  if([int]::TryParse(([IO.File]::ReadAllText($runningFile).Trim()),[ref]$oldPid) -and $oldPid -gt 0){
+   $running=Get-Process -Id $oldPid -ErrorAction SilentlyContinue
+   if($running -and $running.Path -and $running.Path.StartsWith((Join-Path $Root 'versions')+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Close the game before updating or launching it again.'}
+  }
+ }
  if($Mode -in @('Check','Poll','LauncherInstall')){
   try{
    $release=FindLauncher
@@ -151,7 +159,8 @@ try {
   $exe=Join-Path $active (SafePath $local.entrypoint)
   $entry=$local.files | Where-Object {$_.path -ieq $local.entrypoint} | Select-Object -First 1
   if(!(HashOK $exe $entry)){throw 'Game executable is damaged. Run repair.'}
-  Start-Process -FilePath $exe -WorkingDirectory $active
+  $running=Start-Process -FilePath $exe -WorkingDirectory $active -PassThru
+  [IO.File]::WriteAllText((Join-Path $Root 'running.pid'),[string]$running.Id,$utf8)
   Report 'ready' 100 'GAME READY' ('Version '+$local.version)
   exit 0
  }
