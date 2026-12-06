@@ -25,11 +25,13 @@ try{
  Run Install ready
  Assert ((Get-Content (Join-Path $install 'active.txt') -Raw) -eq '0.1.0') 'Initial activation failed'
  Run Check ready
+ Run Poll ready
  [IO.File]::WriteAllText((Join-Path $source 'data.txt'),'second version')
  & $pack -GameDirectory $source -OutputDirectory $fixture -Version '0.1.1'
  $m=Get-Content (Join-Path $fixture 'game-manifest.json') -Raw|ConvertFrom-Json
  $unchanged=$m.files|Where-Object {$_.path -eq 'ASTRALIS.exe'}
  Remove-Item -LiteralPath (Join-Path $fixture $unchanged.asset)
+ Run Poll update
  Run Check update
  Run Install ready
  Assert ((Get-Content (Join-Path $install 'versions/0.1.1/data.txt') -Raw) -eq 'second version') 'Incremental install failed'
