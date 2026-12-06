@@ -3,7 +3,8 @@ param(
  [Parameter(Mandatory=$true)][string]$Root,
  [Parameter(Mandatory=$true)][string]$Status,
  [string]$FixtureDirectory='',
- [string]$LauncherVersion=''
+ [string]$LauncherVersion='',
+ [ValidateRange(0,1000)][int]$LimitMB=0
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -11,8 +12,10 @@ $ProgressPreference='SilentlyContinue'
 $utf8=New-Object System.Text.UTF8Encoding($false)
 $base='https://github.com/IstikFramer/ASTRALIS/releases/download/game-current/'
 $script:launcherAvailable='?'
+$script:newsTitle='';$script:newsNotes='';$script:updateNotes='';$script:updateSize=0
+$script:received=[long]0;$script:total=[long]0;$script:rate=[long]0;$script:eta=-1;$script:phase=''
 function Report($state,$percent,$title,$detail) {
- $data=@($state,[string]$percent,($title -replace '[\r\n]',' '),($detail -replace '[\r\n]',' '),$script:launcherAvailable) -join [Environment]::NewLine
+ $data=@($state,[string]$percent,($title -replace '[\r\n]',' '),($detail -replace '[\r\n]',' '),$script:launcherAvailable,($script:newsTitle -replace '[\r\n]',' '),($script:newsNotes -replace '[\r\n]',' '),($script:updateNotes -replace '[\r\n]',' '),$script:updateSize,$script:received,$script:total,$script:rate,$script:eta,$script:phase) -join [Environment]::NewLine
  $tmp="$Status.tmp"
  [IO.File]::WriteAllText($tmp,$data,$utf8)
  for($i=0;$i -lt 10;$i++){
@@ -59,18 +62,55 @@ function GetManifest {
   throw
  }
 }
+function ShortText($value,$length=1800){
+ $s=[string]$value
+ if($s.Length -gt $length){$s=$s.Substring(0,$length)}
+ return $s
+}
+function Download-Asset([string]$url,[string]$target,[long]$expected,[long]$completed,[long]$all,[string]$title){
+ $request=[Net.HttpWebRequest]::Create($url)
+ $request.UserAgent='ASTRALIS-Launcher/0.3';$request.Timeout=30000;$request.ReadWriteTimeout=60000;$request.AllowAutoRedirect=$true
+ $response=$null;$stream=$null;$file=$null
+ $watch=[Diagnostics.Stopwatch]::StartNew();$last=0.0;$bytes=[long]0
+ try{
+  $response=$request.GetResponse()
+  if($response.ResponseUri.Scheme -ne 'https'){throw 'Insecure download redirect.'}
+  if($response.ContentLength -ge 0 -and $response.ContentLength -ne $expected){throw 'Unexpected download length.'}
+  $stream=$response.GetResponseStream()
+  $file=[IO.File]::Open($target,[IO.FileMode]::Create,[IO.FileAccess]::Write,[IO.FileShare]::None)
+  $buffer=New-Object byte[] 131072
+  $script:phase='download';$script:total=$all
+  while(($read=$stream.Read($buffer,0,$buffer.Length)) -gt 0){
+   $bytes+=$read;if($bytes -gt $expected){throw 'Download exceeds expected size.'}
+   $file.Write($buffer,0,$read)
+   if($LimitMB -gt 0){$delay=($bytes/($LimitMB*1MB))-$watch.Elapsed.TotalSeconds;if($delay -gt 0){Start-Sleep -Milliseconds ([int][Math]::Min(2000,[Math]::Ceiling($delay*1000)))}}
+   $elapsed=$watch.Elapsed.TotalSeconds
+   if($elapsed-$last -ge .25 -or $bytes -eq $expected){
+    $last=$elapsed;$script:received=$completed+$bytes
+    $script:rate=[long]($bytes/[Math]::Max(.01,$elapsed))
+    $script:eta=if($script:rate -gt 0){[long][Math]::Ceiling([Math]::Max(0,$all-$script:received)/$script:rate)}else{-1}
+    $p=if($all -gt 0){[int][Math]::Min(99,[Math]::Floor(100*$script:received/$all))}else{0}
+    Report 'busy' $p $title ("Downloaded "+[Math]::Round($script:received/1MB,2)+" / "+[Math]::Round($all/1MB,2)+" MB")
+   }
+  }
+  if($bytes -ne $expected){throw 'Incomplete download.'}
+  $script:received=$completed+$bytes
+ }finally{if($file){$file.Dispose()};if($stream){$stream.Dispose()};if($response){$response.Dispose()}}
+}
 function FindLauncher {
  if(!$LauncherVersion -or $FixtureDirectory){return $null}
  $releases=Invoke-RestMethod -Uri 'https://api.github.com/repos/IstikFramer/ASTRALIS/releases?per_page=30' -UserAgent 'ASTRALIS-Launcher/0.2' -TimeoutSec 15
- $best=$null
+ $best=$null;$latest=$null
  foreach($release in $releases){
   if($release.draft -or $release.prerelease -or $release.tag_name -notmatch '^launcher-v([0-9]+\.[0-9]+\.[0-9]+)$'){continue}
   $version=[version]$Matches[1]
+  if(!$latest -or $version -gt $latest.version){$latest=@{version=$version;title=$release.name;body=$release.body}}
   if($version -le [version]$LauncherVersion){continue}
   $asset=$release.assets | Where-Object {$_.name -ceq 'ASTRALIS_Launcher_Setup.exe'} | Select-Object -First 1
   if(!$asset -or [string]$asset.digest -notmatch '^sha256:[a-fA-F0-9]{64}$' -or [long]$asset.size -le 0 -or [long]$asset.size -gt 524288000){continue}
-  if(!$best -or $version -gt $best.version){$best=@{version=$version;tag=$release.tag_name;asset=$asset}}
+  if(!$best -or $version -gt $best.version){$best=@{version=$version;tag=$release.tag_name;asset=$asset;notes=$release.body}}
  }
+ if($latest){$script:newsTitle=ShortText $latest.title 150;$script:newsNotes=ShortText $latest.body}
  return $best
 }
 $stage=$null
@@ -86,7 +126,7 @@ try {
  if($Mode -in @('Check','Poll','LauncherInstall')){
   try{
    $release=FindLauncher
-   if($release){$script:launcherAvailable=$release.version.ToString()}else{$script:launcherAvailable=''}
+   if($release){$script:launcherAvailable=$release.version.ToString();$script:updateNotes=ShortText $release.notes;$script:updateSize=[long]$release.asset.size}else{$script:launcherAvailable=''}
   }catch{if($Mode -eq 'LauncherInstall'){throw};$script:launcherAvailable='?'}
  }
  if($Mode -eq 'LauncherInstall'){
@@ -95,10 +135,13 @@ try {
   $download=Join-Path (Split-Path -Parent $Status) ('launcher-'+$release.version+'.exe')
   $tmpDownload=$download+'.part'
   $url='https://github.com/IstikFramer/ASTRALIS/releases/download/'+$release.tag+'/ASTRALIS_Launcher_Setup.exe'
-  Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $tmpDownload -TimeoutSec 300 -UserAgent 'ASTRALIS-Launcher/0.2'
+  Download-Asset $url $tmpDownload ([long]$release.asset.size) 0 ([long]$release.asset.size) 'UPDATING LAUNCHER'
+  $script:phase='verify';$script:rate=0;$script:eta=0
+  Report 'busy' 99 'VERIFYING' 'Checking SHA-256...'
   $hash=(Get-FileHash -LiteralPath $tmpDownload -Algorithm SHA256).Hash
   if($hash -ine $release.asset.digest.Substring(7) -or (Get-Item -LiteralPath $tmpDownload).Length -ne $release.asset.size){Remove-Item -LiteralPath $tmpDownload -Force;throw 'Launcher download integrity check failed.'}
   Move-Item -LiteralPath $tmpDownload -Destination $download -Force
+  $script:phase='restart'
   Report 'launcher_restart' 100 'LAUNCHER UPDATE READY' $download
   exit 0
  }
@@ -140,7 +183,7 @@ try {
  $versions=Join-Path $Root 'versions';$null=New-Item -ItemType Directory -Force -Path $versions
  $stage=Join-Path $versions ('.stage-'+[Guid]::NewGuid().ToString('N'))
  $null=New-Item -ItemType Directory -Path $stage
- $done=[long]0;$idx=0
+ $done=[long]0;$networkDone=[long]0;$idx=0
  foreach($f in $m.files){
   $rel=SafePath $f.path
   $target=Join-Path $stage $rel
@@ -154,7 +197,7 @@ try {
    else{
     $ok=$false
     for($attempt=0;$attempt -lt 3;$attempt++){
-     try{Invoke-WebRequest -UseBasicParsing -Uri ($base+$f.asset) -OutFile $target -TimeoutSec 600 -UserAgent 'ASTRALIS-Launcher/0.1';if(HashOK $target $f){$ok=$true;break}}catch{if($attempt -eq 2){throw}}
+     try{Download-Asset ($base+$f.asset) $target ([long]$f.size) $networkDone $needed 'DOWNLOADING GAME';if(HashOK $target $f){$ok=$true;$networkDone += [long]$f.size;break}}catch{if($attempt -eq 2){throw}}
      Start-Sleep -Seconds 1
     }
     if(!$ok){throw "Hash check failed: $rel"}
@@ -181,6 +224,7 @@ try {
   throw
  }
  if($backup){Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue}
+ $script:phase='complete';$script:rate=0;$script:eta=0
  Report 'ready' 100 'PLAY' ('Installed '+$m.version+' | Verified')
  exit 0
 }catch{
