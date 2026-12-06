@@ -12,7 +12,7 @@ function Install($setup){
  Assert ($p.ExitCode -eq 0) "Installer failed: $($p.ExitCode)"
 }
 try{
- Invoke-WebRequest -UseBasicParsing -Uri ($base+'launcher-v0.2.0/ASTRALIS_Launcher_Setup.exe') -OutFile $oldSetup -TimeoutSec 120
+ Invoke-WebRequest -UseBasicParsing -Uri ($base+'launcher-v0.2.1/ASTRALIS_Launcher_Setup.exe') -OutFile $oldSetup -TimeoutSec 120
  Install $oldSetup
  $exe=Join-Path $oldDir 'ASTRALIS_Launcher.exe'
  $oldUpdater=Join-Path $oldDir 'updater.ps1'
@@ -20,18 +20,18 @@ try{
  $oldHash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
  $found=$false
  for($i=0;$i -lt 6;$i++){
-  & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $oldUpdater -Mode Poll -Root $game -Status $status -LauncherVersion 0.2.0
+  & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $oldUpdater -Mode Poll -Root $game -Status $status -LauncherVersion 0.2.1
   $code=$LASTEXITCODE
   if(Test-Path -LiteralPath $status){
    $lines=@(Get-Content -LiteralPath $status -Encoding UTF8)
-   if($code -eq 0 -and $lines.Count -ge 5 -and $lines[4] -eq '0.2.1'){$found=$true;break}
+   if($code -eq 0 -and $lines.Count -ge 5 -and $lines[4] -eq '0.3.0'){$found=$true;break}
    $lines | Write-Host
   }
   Start-Sleep -Seconds 5
  }
- Assert $found 'The released 0.2.0 updater did not detect the actual public 0.2.1 release.'
+ Assert $found 'The released 0.2.1 updater did not detect the actual public 0.3.0 release.'
  Write-Host 'PASS: old updater discovered new release without manual URL.'
- & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $oldUpdater -Mode LauncherInstall -Root $game -Status $status -LauncherVersion 0.2.0
+ & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $oldUpdater -Mode LauncherInstall -Root $game -Status $status -LauncherVersion 0.2.1
  $code=$LASTEXITCODE
  $lines=@(Get-Content -LiteralPath $status -Encoding UTF8)
  $lines | Write-Host
@@ -43,10 +43,10 @@ try{
  Install $download
  $newHash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
  Assert ($oldHash -ne $newHash) 'Launcher binary did not change'
- Assert ($newHash -eq (Get-FileHash -LiteralPath 'build/ASTRALIS_Launcher.exe' -Algorithm SHA256).Hash) 'Installed launcher does not match 0.2.1 build'
+ Assert ($newHash -eq (Get-FileHash -LiteralPath 'build/ASTRALIS_Launcher.exe' -Algorithm SHA256).Hash) 'Installed launcher does not match 0.3.0 build'
  $p=Start-Process -FilePath $exe -ArgumentList '--smoke-test' -Wait -PassThru
  Assert ($p.ExitCode -eq 0) 'Upgraded launcher smoke test failed'
- Write-Host 'PASS: real release 0.2.0 -> 0.2.1 upgrade and launch smoke test.'
+ Write-Host 'PASS: real release 0.2.1 -> 0.3.0 upgrade and launch smoke test.'
 }finally{
  Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
