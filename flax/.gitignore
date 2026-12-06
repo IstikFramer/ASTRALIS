@@ -1,0 +1,9 @@
+/Cache/
+/Intermediate/
+/Binaries/
+/Output/
+/Logs/
+*.sln
+*.csproj
+*.user
+
