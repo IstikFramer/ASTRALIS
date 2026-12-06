@@ -4,7 +4,8 @@ param(
  [Parameter(Mandatory=$true)][string]$Status,
  [string]$FixtureDirectory='',
  [string]$LauncherVersion='',
- [ValidateRange(0,1000)][int]$LimitMB=0
+ [ValidateRange(0,1000)][int]$LimitMB=0,
+ [ValidateSet('ru','en')][string]$Language='ru'
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -161,7 +162,8 @@ try {
   $exe=Join-Path $active (SafePath $local.entrypoint)
   $entry=$local.files | Where-Object {$_.path -ieq $local.entrypoint} | Select-Object -First 1
   if(!(HashOK $exe $entry)){throw 'Game executable is damaged. Run repair.'}
-  $running=Start-Process -FilePath $exe -WorkingDirectory $active -PassThru
+  $running=Start-Process -FilePath $exe -WorkingDirectory $active -ArgumentList @('-astralis-lang',$Language) -PassThru
+  if($running.WaitForExit(700)){throw ('Game exited during startup (code '+$running.ExitCode+'). See Unity Player.log.')}
   [IO.File]::WriteAllText((Join-Path $Root 'running.pid'),[string]$running.Id,$utf8)
   Report 'ready' 100 'GAME READY' ('Version '+$local.version)
   exit 0
@@ -192,6 +194,9 @@ try {
   Report $state 0 'UPDATE AVAILABLE' ('Version '+$m.version+' | Download '+[Math]::Round($needed/1MB,2)+' MB')
   exit 0
  }
+ $driveRoot=[IO.Path]::GetPathRoot($Root)
+ $drive=New-Object IO.DriveInfo($driveRoot)
+ if($drive.AvailableFreeSpace -lt ($total+128MB)){throw ('Insufficient disk space. Installation requires '+[Math]::Ceiling(($total+128MB)/1MB)+' MB free.')}
  $versions=Join-Path $Root 'versions';$null=New-Item -ItemType Directory -Force -Path $versions
  $stage=Join-Path $versions ('.stage-'+[Guid]::NewGuid().ToString('N'))
  $null=New-Item -ItemType Directory -Path $stage
