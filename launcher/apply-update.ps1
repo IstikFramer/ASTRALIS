@@ -5,7 +5,8 @@ param(
  [Parameter(Mandatory=$true)][string]$LogDirectory,
  [string]$ExpectedVersion='',
  [switch]$NoRestart,
- [switch]$RestartSmoke
+ [switch]$RestartSmoke,
+ [switch]$StartInTray
 )
 $ErrorActionPreference='Stop'
 $root=[IO.Path]::GetFullPath($InstallDirectory)
@@ -65,7 +66,7 @@ try{
 if(($ok -or $restored) -and !$NoRestart){
  try{
   if($RestartSmoke){Smoke $exe;Log 'Automatic restart smoke test passed.'}
-  else{Start-Process -FilePath $exe -WorkingDirectory $root}
+  else{if($StartInTray){Start-Process -FilePath $exe -WorkingDirectory $root -ArgumentList '--tray'}else{Start-Process -FilePath $exe -WorkingDirectory $root}}
  }catch{Log ('Restart failed: '+$_.Exception.Message);exit 2}
 }
 if(!$ok){exit 1}
