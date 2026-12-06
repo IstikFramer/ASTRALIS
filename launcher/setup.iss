@@ -1,7 +1,7 @@
 [Setup]
 AppId=ASTRALIS.Launcher
 AppName=ASTRALIS Launcher
-AppVersion=0.2.0
+AppVersion=0.2.1
 DefaultDirName={localappdata}\Programs\ASTRALIS Launcher
 DefaultGroupName=ASTRALIS
 PrivilegesRequired=lowest
