@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="590" height="662" viewBox="0 0 590 662">
+<defs>
+ <linearGradient id="hair" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#f0f3ea"/><stop offset=".45" stop-color="#b2c7ca"/><stop offset="1" stop-color="#536c80"/></linearGradient>
+ <linearGradient id="skin" x1="0" x2=".6" y2="1"><stop stop-color="#fff3e8"/><stop offset="1" stop-color="#d8aeb0"/></linearGradient>
+ <linearGradient id="coat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e2ece7"/><stop offset=".5" stop-color="#8eabb0"/><stop offset="1" stop-color="#394e60"/></linearGradient>
+ <linearGradient id="dark" x2=".8" y2="1"><stop stop-color="#324b5b"/><stop offset="1" stop-color="#101c2a"/></linearGradient>
+ <radialGradient id="iris"><stop stop-color="#f6ffca"/><stop offset=".55" stop-color="#c5dc7c"/><stop offset="1" stop-color="#446d69"/></radialGradient>
+ <linearGradient id="blade" x2="1" y2="0"><stop stop-color="#566f78"/><stop offset=".5" stop-color="#e4f4e3"/><stop offset=".8" stop-color="#9fcbac"/><stop offset="1" stop-color="#567880"/></linearGradient>
+</defs>
+<!-- ASTRALIS original vector character: frontier scout. -->
+<g stroke-linejoin="round" stroke-linecap="round">
+ <path d="M259 85 Q350 14 436 91 Q481 151 446 251 L474 370 Q482 454 541 556 Q463 527 427 480 Q450 567 476 620 Q391 579 359 507 L185 487 Q102 530 46 583 Q119 480 126 391 Q89 436 64 442 Q125 366 140 291 Q121 189 158 130 Q196 75 259 85Z" fill="#243b4c" stroke="#1b2b38" stroke-width="3"/>
+ <path d="M240 76 Q333 25 422 83 Q479 127 430 280 Q419 405 500 546 Q425 518 377 432 Q400 544 448 602 Q343 557 314 442 L183 471 Q133 536 72 561 Q141 465 159 363 Q117 423 82 436 Q152 321 145 220 Q133 109 240 76Z" fill="url(#hair)" stroke="#314958" stroke-width="2.6"/>
+ <path d="M410 125 Q458 236 389 366 Q404 451 462 520 M183 172 Q142 294 175 354 Q154 453 106 506 M394 325 Q339 442 411 550 M193 224 Q204 336 168 440" fill="none" stroke="#7894a2" stroke-width="3"/>
+ <path d="M272 232 L268 285 233 308 311 373 359 300 325 279 321 229Z" fill="url(#skin)" stroke="#5d6470" stroke-width="2"/>
+ <path d="M266 269 Q294 290 327 262 L321 236 269 234Z" fill="#b88791"/>
+ <path d="M232 298 Q199 296 164 331 L117 475 155 531 196 436 210 530 177 662 411 662 380 528 400 414 436 514 482 492 437 349 Q416 305 357 294 L300 327Z" fill="url(#dark)" stroke="#142633" stroke-width="3"/>
+ <path d="M233 291 198 308 170 337 119 464 152 491 193 420 203 507 159 661 235 661 258 503 250 376 299 328Z" fill="url(#coat)" stroke="#465b67" stroke-width="2.8"/>
+ <path d="M353 290 396 309 433 344 478 486 441 512 405 424 387 511 441 662 361 662 328 506 344 374 299 328Z" fill="url(#coat)" stroke="#465b67" stroke-width="2.8"/>
+ <path d="M237 295 255 280 299 322 327 278 354 294 328 364 299 346 267 368Z" fill="#f3f5e9" stroke="#657d82" stroke-width="2"/>
+ <path d="M267 366 299 346 328 365 318 452 330 504 261 504 276 452Z" fill="#263e4d"/>
+ <path d="M299 350 297 489 M262 389 237 415 229 487 M343 390 368 416 380 489" fill="none" stroke="#d0dfd7" stroke-width="2"/>
+ <path d="M205 337 232 321 247 354 224 392 199 380Z M394 331 365 322 350 355 374 391 399 377Z" fill="#203647" stroke="#9eb2ae" stroke-width="2"/>
+ <path d="M205 340 226 331 230 343 207 353Z M370 334 389 343 387 354 365 343Z" fill="#d9e879"/>
+ <path d="M190 424 162 481 129 472 146 426Z M414 423 438 481 469 470 453 423Z" fill="#263d4a" stroke="#6b9194" stroke-width="2"/>
+ <path d="M131 474 155 488 151 518 138 539 112 530 107 516Z M443 486 470 472 485 519 474 535 450 530 434 513Z" fill="url(#skin)" stroke="#536873" stroke-width="2"/>
+ <path d="M123 510 151 514 147 535 133 544 110 533 107 519Z M442 511 478 508 488 523 476 540 453 539Z" fill="#223743" stroke="#839f9d" stroke-width="2"/>
+ <path d="M188 510 Q299 533 403 510 L407 535 Q301 559 182 535Z" fill="#172b39" stroke="#6f8b8b" stroke-width="2"/>
+ <rect x="280" y="516" width="43" height="29" rx="3" fill="#bccdc1" stroke="#273d47" stroke-width="4"/><path d="M290 524h23v12h-23z" fill="#c6df74"/>
+ <path d="M208 559 240 565 230 642 183 642Z M350 565 383 558 413 643 365 643Z" fill="#304653" stroke="#668386" stroke-width="2"/>
+ <path d="M216 570 239 573 M361 574 382 569" stroke="#d4e67e" stroke-width="5"/>
+ <path d="M153 153 Q168 103 220 86 Q280 63 342 83 Q409 99 423 161 L401 207 Q390 254 352 278 Q301 304 248 274 Q203 250 184 207Z" fill="url(#skin)" stroke="#5c6773" stroke-width="2"/>
+ <path d="M189 180 Q163 158 167 190 Q169 211 192 221 M404 181 Q428 158 426 190 Q421 213 402 222" fill="url(#skin)" stroke="#8e808b" stroke-width="2"/>
+ <path d="M211 191 Q244 171 274 192 Q247 216 218 207Z M321 193 Q354 172 383 191 L377 207 Q345 216 321 193Z" fill="#fffdf3" stroke="#485761" stroke-width="2"/>
+ <ellipse cx="244" cy="197" rx="10" ry="14" fill="url(#iris)"/><ellipse cx="352" cy="197" rx="10" ry="14" fill="url(#iris)"/>
+ <ellipse cx="245" cy="197" rx="4" ry="9" fill="#344b4d"/><ellipse cx="351" cy="197" rx="4" ry="9" fill="#344b4d"/>
+ <g fill="#fffdf4"><circle cx="241" cy="192" r="3.5"/><circle cx="348" cy="192" r="3.5"/><circle cx="250" cy="203" r="1.8"/><circle cx="357" cy="203" r="1.8"/></g>
+ <path d="M209 190 Q239 170 274 191 M322 191 Q353 170 385 189" fill="none" stroke="#344754" stroke-width="4"/>
+ <path d="M216 177 Q242 166 264 174 M330 174 Q354 166 379 177" fill="none" stroke="#7b9298" stroke-width="2.5"/>
+ <path d="M296 202 292 222 300 224" stroke="#b48b90" fill="none" stroke-width="1.6"/>
+ <path d="M281 243 Q299 249 316 242" stroke="#a36d79" fill="none" stroke-width="2.2"/>
+ <path d="M220 221 239 224 M357 224 375 220" stroke="#e1a8ad" stroke-width="5" opacity=".65"/>
+ <path d="M156 188 Q119 141 167 84 Q225 22 316 47 Q407 31 448 113 Q465 154 419 204 L400 147 Q387 132 366 108 Q348 150 302 182 L312 134 Q264 178 215 185 L233 141 Q205 165 186 219 L173 208Z" fill="url(#hair)" stroke="#425b67" stroke-width="2.8"/>
+ <path d="M164 167 Q179 109 225 83 Q271 54 316 58 Q271 98 248 139 M322 58 Q371 59 412 108 Q422 127 419 155 M312 77 Q299 133 276 151 M365 79 Q366 122 339 144" fill="none" stroke="#f4f6e8" stroke-width="3.2" opacity=".83"/>
+ <path d="M158 153 Q145 237 192 298 L210 325 Q191 261 202 202 L208 159 Q190 187 173 208Z M408 151 Q442 184 413 272 L395 322 Q399 270 383 224Z" fill="url(#hair)" stroke="#647d88" stroke-width="2"/>
+ <path d="M159 123 180 109 191 119 170 145Z M418 116 436 127 431 147 413 137Z" fill="#243d4c" stroke="#e3e9d8" stroke-width="2"/>
+ <path d="M166 123 181 117 M423 125 432 132" stroke="#e5f38d" stroke-width="4"/>
+ <path d="M188 217 185 239 199 252 211 241 207 218" fill="#253b48" stroke="#a0b7ad" stroke-width="2"/><path d="M193 229 203 239 198 244 189 235Z" fill="#d7ed7e"/>
+ <!-- weapon and luminous technological trim -->
+ <g transform="translate(485 513) rotate(25)">
+ <path d="M-9 -34 9 -34 8 50 0 62 -8 50Z" fill="#223a47" stroke="#95afb0" stroke-width="2"/>
+ <path d="M-20 47H20L16 57H-16Z" fill="#d6e589" stroke="#405966" stroke-width="2"/>
+ <path d="M-8 57H8L12 170 0 194 -12 170Z" fill="url(#blade)" stroke="#455d66" stroke-width="2"/>
+ <path d="M0 64V177" stroke="#e7f9c2" stroke-width="2"/>
+ </g>
+ <path d="M182 330 200 313 M398 316 421 338 M190 521 176 575 M403 522 423 576" stroke="#e6efb6" stroke-width="3"/>
+</g></svg>
