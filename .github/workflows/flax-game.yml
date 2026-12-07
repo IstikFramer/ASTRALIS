@@ -51,6 +51,15 @@ jobs:
       - name: Report available disk space
         shell: pwsh
         run: Get-PSDrive C | Format-List
+      - name: Restore compiled Flax engine cache
+        id: engine-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            engine/Binaries
+            engine/Cache
+            engine/Source/Platforms/Windows/Binaries
+          key: flax-1.10.6705-win2022-dx-net8.0.428-v1
       - name: Compile Flax.Build directly with pinned .NET 8
         working-directory: engine
         shell: pwsh
@@ -75,6 +84,15 @@ jobs:
         run: |
           .\Binaries\Tools\Flax.Build.exe -build -log -printSDKs -dotnet=8 -arch=x64 -platform=Windows -configuration=Release -buildtargets=FlaxGame
           if ($LASTEXITCODE -ne 0) { throw 'Flax runtime build failed' }
+      - name: Save compiled Flax engine before cooking
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            engine/Binaries
+            engine/Cache
+            engine/Source/Platforms/Windows/Binaries
+          key: flax-1.10.6705-win2022-dx-net8.0.428-v1
       - name: Cook ASTRALIS release
         shell: pwsh
         run: |
@@ -82,7 +100,10 @@ jobs:
           $editor = (Resolve-Path engine/Binaries/Editor/Win64/Development/FlaxEditor.exe).Path
           $p = Start-Process -FilePath $editor -ArgumentList ('-std -headless -mute -null -project "' + $project + '" -build "Release.Windows"') -PassThru -NoNewWindow
           if (!$p.WaitForExit(3600000)) { $p.Kill(); throw 'Game cook timed out' }
-          if ($p.ExitCode -ne 0) { throw "Game cook failed: $($p.ExitCode)" }
+          if ($p.ExitCode -ne 0) {
+            Get-ChildItem flax/Logs -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName -Tail 220 | Write-Host }
+            throw "Game cook failed: $($p.ExitCode)"
+          }
           $exe = Get-ChildItem flax/Output/Windows -File -Filter ASTRALIS.exe -Recurse | Select-Object -First 1
           if (!$exe) { throw 'Expected ASTRALIS.exe not produced' }
       - name: Test cooked game startup and profile persistence
