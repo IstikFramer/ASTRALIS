@@ -1,7 +1,5 @@
-# ASTRALIS — Civilization
+# ASTRALIS Civilization — Launcher 0.5.5
 
-Launcher 0.5.0: русскоязычная процедурная 3D-диорама поселения, анимация камеры, жители, дым, смена освещения. Это визуальная сцена лаунчера, не симуляция игры.
+Единственный активный проект — симулятор цивилизации. Лаунчер: C++ / WebView2, русская и английская локализации, процедурная диорама, отдельная вкладка симуляции. Крестик по умолчанию скрывает окно в трей, перетаскивание за верхнюю область реализовано нативным таймером Windows.
 
-Существующий канал обновлений сохранён: [launcher releases](https://github.com/IstikFramer/ASTRALIS/releases), [game-current](https://github.com/IstikFramer/ASTRALIS-Game/releases/tag/game-current). Текущий игровой релиз относится к прежнему прототипу; новая цивилизация ещё не опубликована. Обновления игры загружаются напрямую по SHA-256 manifest, без установщика. Сам лаунчер имеет portable ZIP и прежний механизм тихого обновления через проверенный setup.exe. Автоматическое скачивание включается в настройках, проверка работает каждые 60 секунд.
-
-Старый фон David Revoy (CC BY 4.0) остаётся резервным ресурсом. Источники: https://www.peppercarrot.com/en/viewer/wallpapers__2023-04-26_Episode-38-The-Healer-landscape_by-David-Revoy.html и https://www.peppercarrot.com/en/viewer/wallpapers__2022-12-18_Point-of-View_by-David-Revoy.html.
+Обновление лаунчера: [Releases](https://github.com/IstikFramer/ASTRALIS/releases). Обновление симуляции: отдельный тег `civilization-current` в [ASTRALIS-Game](https://github.com/IstikFramer/ASTRALIS-Game), manifest и SHA-256 assets прежнего формата. До публикации первой сборки отображается статус разработки. Старый тег `game-current` и прежние папки установки не используются. Никакие пользовательские файлы старой игры не удаляются автоматически. Для новых установок используется отдельная папка Civilization. Автопроверка каждые 60 секунд, автозагрузка опциональна. Прежний тихий updater лаунчера сохранён для совместимости с 0.4.2.

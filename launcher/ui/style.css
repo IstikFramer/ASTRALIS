@@ -14,3 +14,8 @@
 .shell{background:#121c1d}.rail{background:#152022;border-color:#46534a}.brand,.nav.active{color:#edc68d}.nav.active:before{background:#edc68d}.nav.active{background:#3c4035}
 .primary,.update-chip{background:#e8c38b;border-color:#f7d9a8;color:#20251e}.primary:hover:not(:disabled){background:#ffe0ac}.bar i{background:#e8c38b}.news-art{background:linear-gradient(135deg,#e7c491,#7a8d70);color:#293e32}.tabs button.selected{border-color:#e8c38b}
 @media(max-height:600px){.civil-hero{top:18%}.civil-hero h1{font-size:clamp(26px,4vw,47px)}.civil-hero p{font-size:12px;margin:6px 0}.civil-hero>span{font-size:9px}}
+
+/* Civilization-only navigation and draggable title area. */
+#drag,.wordmark{cursor:grab;user-select:none;touch-action:none}#drag:active,.wordmark:active{cursor:grabbing}
+.bg0,.bg1{background-image:none}.scene{background:linear-gradient(145deg,#263f40,#78918a 52%,#263b38)}
+.civilization-panel{width:560px}.civil-intro{padding:24px 0 14px}.civil-kicker{font-size:10px;letter-spacing:2px;color:#e8c38b}.civil-intro h3{font:400 32px Georgia,serif;text-transform:none;letter-spacing:0;color:#ffefcf;margin:8px 0}.civil-intro p,#civilStatus{color:#c7d2c8;line-height:1.55}.civil-build{display:flex;justify-content:space-between;padding:15px 0;border-top:1px solid #ffffff19;border-bottom:1px solid #ffffff19}.civilization-panel .primary{margin-top:12px}

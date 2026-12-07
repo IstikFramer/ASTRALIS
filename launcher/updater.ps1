@@ -11,7 +11,7 @@ $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
 $utf8=New-Object System.Text.UTF8Encoding($false)
-$base='https://github.com/IstikFramer/ASTRALIS-Game/releases/download/game-current/'
+$base='https://github.com/IstikFramer/ASTRALIS-Game/releases/download/civilization-current/'
 $script:launcherAvailable='?'
 $script:gameVersion='?';$script:installedGame='?'
 $script:newsTitle='';$script:newsNotes='';$script:updateNotes='';$script:updateSize=0
@@ -173,7 +173,7 @@ try {
  $script:gameVersion=if($m){[string]$m.version}else{''}
  if(!$m){
   if($active){$local=LocalManifest $active;Report 'ready' 100 'PLAY' ('Installed '+$local.version+' | Offline release channel')}
-  else{Report 'unreleased' 0 'AWAITING GAME RELEASE' 'Launcher online. The first game build is not published yet.'}
+  else{Report 'unreleased' 0 'AWAITING GAME RELEASE' 'Launcher online. The first civilization build is not published yet.'}
   exit 0
  }
  TestManifest $m

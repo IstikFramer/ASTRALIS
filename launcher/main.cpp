@@ -19,10 +19,11 @@
 namespace fs=std::filesystem;
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Callback;
-static constexpr wchar_t VERSION[]=L"0.5.0";
+static constexpr wchar_t VERSION[]=L"0.5.5";
 static constexpr wchar_t ORIGIN[]=L"https://astralis.local/";
-static constexpr UINT TRAYMSG=WM_APP+10,SHOWMSG=WM_APP+11;
+static constexpr UINT TRAYMSG=WM_APP+10,SHOWMSG=WM_APP+11,DRAGMSG=WM_APP+12;
 static UINT taskbarCreated=0;
+static POINT dragOffset{};
 static HWND win=nullptr;
 static HANDLE child=nullptr,instanceMutex=nullptr;
 static HMODULE loader=nullptr;
@@ -62,9 +63,9 @@ static void config(){
  wchar_t b[32768];GetModuleFileNameW(nullptr,b,32768);home=fs::path(b).parent_path();
  PWSTR p=nullptr;if(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&p))){local=fs::path(p)/L"ASTRALIS";CoTaskMemFree(p);}else local=home/L"UserData";
  if(smoke)local=fs::temp_directory_path()/(L"AstralisSmoke-"+std::to_wstring(GetCurrentProcessId()));
- fs::create_directories(local);root=local/L"Game";status=local/L"status.txt";
- auto saved=readText(local/L"folder.txt");if(!saved.empty()&&fs::path(saved).is_absolute())root=saved;
- hideOnPlay=!pathExists(local/L"no-hide-on-play");tray=!pathExists(local/L"no-tray");notifications=!pathExists(local/L"no-notifications");autoLauncher=pathExists(local/L"auto-launcher");language=readText(local/L"language.txt")==L"en"?L"en":L"ru";autoUpdate=pathExists(local/L"auto-update");limit=(int)std::clamp(integer(readText(local/L"download-limit.txt")),0LL,1000LL);
+ fs::create_directories(local);root=local/L"Civilization";status=local/L"status.txt";
+ auto saved=readText(local/L"civilization-folder.txt");if(!saved.empty()&&fs::path(saved).is_absolute())root=saved;
+ hideOnPlay=!pathExists(local/L"no-hide-on-play");tray=!pathExists(local/L"close-exits");notifications=!pathExists(local/L"no-notifications");autoLauncher=pathExists(local/L"auto-launcher");language=readText(local/L"language.txt")==L"en"?L"en":L"ru";autoUpdate=pathExists(local/L"auto-update");limit=(int)std::clamp(integer(readText(local/L"download-limit.txt")),0LL,1000LL);
  HKEY key=nullptr;if(RegOpenKeyExW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",0,KEY_QUERY_VALUE,&key)==ERROR_SUCCESS){startup=RegQueryValueExW(key,L"ASTRALIS",nullptr,nullptr,nullptr,nullptr)==ERROR_SUCCESS;RegCloseKey(key);}
 }
 static void log(const std::wstring& s){std::ofstream f(local/L"launcher.log",std::ios::binary|std::ios::app);f<<narrow(s)<<"\n";}
@@ -124,7 +125,11 @@ static void trayIcon(bool add){
  if(add&&!trayAdded){n.uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP;n.uCallbackMessage=TRAYMSG;n.hIcon=LoadIconW(nullptr,IDI_APPLICATION);wcscpy_s(n.szTip,L"ASTRALIS Launcher");trayAdded=Shell_NotifyIconW(NIM_ADD,&n)!=FALSE;}
  if(!add&&trayAdded){Shell_NotifyIconW(NIM_DELETE,&n);trayAdded=false;}
 }
-static void hideToTray(){trayIcon(true);if(trayAdded){ShowWindow(win,SW_HIDE);visibility(false);}else ShowWindow(win,SW_MINIMIZE);}
+static void hideToTray(){
+ KillTimer(win,2);trayIcon(true);
+ if(!trayAdded){log(L"Tray registration failed; minimized instead.");ShowWindow(win,SW_MINIMIZE);visibility(false);return;}
+ ShowWindow(win,SW_HIDE);visibility(false);
+}
 static void balloon(const std::wstring& title,const std::wstring& message){
  if(!notifications||smoke)return;
  trayIcon(true);if(!trayAdded)return;
@@ -192,35 +197,36 @@ static void openFolder(const fs::path& p){std::error_code e;fs::create_directori
 static void chooseFolder(){
  if(child)return;IFileDialog* dlg=nullptr;if(FAILED(CoCreateInstance(CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&dlg))))return;
  DWORD opt=0;dlg->GetOptions(&opt);dlg->SetOptions(opt|FOS_PICKFOLDERS|FOS_FORCEFILESYSTEM);dlg->SetTitle(L"Select parent folder for ASTRALIS game");
- if(SUCCEEDED(dlg->Show(win))){IShellItem* item=nullptr;if(SUCCEEDED(dlg->GetResult(&item))){PWSTR p=nullptr;if(SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH,&p))){root=fs::path(p)/L"ASTRALIS_Game";CoTaskMemFree(p);writeText(local/L"folder.txt",root.wstring());start(L"Check");}item->Release();}}dlg->Release();sync();
+ if(SUCCEEDED(dlg->Show(win))){IShellItem* item=nullptr;if(SUCCEEDED(dlg->GetResult(&item))){PWSTR p=nullptr;if(SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH,&p))){root=fs::path(p)/L"ASTRALIS_Civilization";CoTaskMemFree(p);writeText(local/L"civilization-folder.txt",root.wstring());start(L"Check");}item->Release();}}dlg->Release();sync();
 }
 static void clearCache(){
  if(child)return;std::error_code ec;for(const auto& item:fs::directory_iterator(local,ec)){auto n=item.path().filename().wstring();if(item.is_regular_file(ec)&&(n.rfind(L"launcher-",0)==0)&&(item.path().extension()==L".exe"||item.path().extension()==L".part"))fs::remove(item.path(),ec);}toast(L"Download cache cleared.");
 }
 static void closeRequest(){
- if(tray){hideToTray();return;}
+ if(backgroundSmoke){ShowWindow(win,SW_HIDE);visibility(false);return;}
+ if(tray){hiddenForGame=false;hideToTray();return;}
  if(child&&operation!=L"Poll"){toast(L"An update is in progress. Please finish it before closing.");return;}
  quitting=true;DestroyWindow(win);
 }
 static void handle(const std::wstring& msg){
- if(msg==L"ui-ready"){uiReady=true;if(smoke){if(backgroundSmoke){ShowWindow(win,SW_HIDE);visibility(false);}else{exitCode=0;DestroyWindow(win);}}else{if(startHidden)hideToTray();sync();auto result=readText(local/L"update-result.txt");if(!result.empty()){std::error_code e;fs::remove(local/L"update-result.txt",e);auto message=result==L"success"?tr(L"Лаунчер обновлён.",L"Launcher updated."):tr(L"Ошибка обновления. Подробности в журнале.",L"Update failed. See log.");toast(message);balloon(L"ASTRALIS",message);if(result!=L"success")lastAutoLauncher=L"blocked";}start(L"Check");}return;}
+ if(msg==L"ui-ready"){uiReady=true;if(smoke){if(backgroundSmoke){PostMessageW(win,WM_CLOSE,0,0);}else{exitCode=0;DestroyWindow(win);}}else{if(startHidden)hideToTray();sync();auto result=readText(local/L"update-result.txt");if(!result.empty()){std::error_code e;fs::remove(local/L"update-result.txt",e);auto message=result==L"success"?tr(L"Лаунчер обновлён.",L"Launcher updated."):tr(L"Ошибка обновления. Подробности в журнале.",L"Update failed. See log.");toast(message);balloon(L"ASTRALIS",message);if(result!=L"success")lastAutoLauncher=L"blocked";}start(L"Check");}return;}
  if(msg==L"ui-error"){if(smoke){exitCode=13;DestroyWindow(win);}else error(L"Background resources are missing.");return;}
  if(smoke)return;
- if(msg==L"drag"){ReleaseCapture();SendMessageW(win,WM_NCLBUTTONDOWN,HTCAPTION,0);}
+ if(msg==L"drag"){PostMessageW(win,DRAGMSG,0,0);}
  else if(msg==L"minimize")ShowWindow(win,SW_MINIMIZE);
- else if(msg==L"close")closeRequest();
+ else if(msg==L"close")PostMessageW(win,WM_CLOSE,0,0);
  else if(msg==L"check")start(L"Check");
  else if(msg==L"game"){if(state==L"ready")start(L"Play");else if(state==L"install"||state==L"update")start(L"Install");else if(state==L"error")start(L"Check");}
  else if(msg==L"launcher"&&!available.empty())start(L"LauncherInstall");
  else if(msg==L"choose"){if(!gameRunning)chooseFolder();}
  else if(msg==L"hideOnPlay:0"||msg==L"hideOnPlay:1"){hideOnPlay=msg.back()==L'1';setFlag(L"no-hide-on-play",!hideOnPlay);sync();}
  else if(msg==L"open")openFolder(root);
- else if(msg==L"repair")start(L"Install");
+ else if(msg==L"repair"&&(state==L"ready"||state==L"update"||state==L"install"))start(L"Install");
  else if(msg==L"logs")openFolder(local);
  else if(msg==L"cache")clearCache();
  else if(msg==L"releases")ShellExecuteW(win,L"open",L"https://github.com/IstikFramer/ASTRALIS/releases",nullptr,nullptr,SW_SHOWNORMAL);
  else if(msg==L"startup:0"||msg==L"startup:1")setStartup(msg.back()==L'1');
- else if(msg==L"tray:0"||msg==L"tray:1"){tray=msg.back()==L'1';setFlag(L"no-tray",!tray);if(!tray)trayIcon(false);sync();}
+ else if(msg==L"tray:0"||msg==L"tray:1"){tray=msg.back()==L'1';setFlag(L"close-exits",!tray);if(!tray)trayIcon(false);sync();}
  else if(msg==L"notifications:0"||msg==L"notifications:1"){notifications=msg.back()==L'1';setFlag(L"no-notifications",!notifications);sync();}
  else if(msg==L"autoLauncher:0"||msg==L"autoLauncher:1"){autoLauncher=msg.back()==L'1';setFlag(L"auto-launcher",autoLauncher);lastAutoLauncher.clear();sync();}
  else if(msg==L"language:ru"||msg==L"language:en"){language=msg.substr(9);writeText(local/L"language.txt",language);}
@@ -259,16 +265,18 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM wp,LPARAM lp){
  if(taskbarCreated&&m==taskbarCreated){trayAdded=false;if(tray||!uiVisible)trayIcon(true);return 0;}
  switch(m){
  case SHOWMSG:showWindow();return 0;
+ case DRAGMSG:{POINT pt;RECT r;if((GetAsyncKeyState(VK_LBUTTON)&0x8000)&&GetCursorPos(&pt)&&GetWindowRect(h,&r)){dragOffset={pt.x-r.left,pt.y-r.top};SetTimer(h,2,16,nullptr);}return 0;}
  case WM_ERASEBKGND:return 1;
  case WM_PAINT:{PAINTSTRUCT p;HDC dc=BeginPaint(h,&p);HBRUSH b=CreateSolidBrush(RGB(22,31,37));FillRect(dc,&p.rcPaint,b);DeleteObject(b);EndPaint(h,&p);return 0;}
  case WM_SIZE:bounds();return 0;
  case WM_SHOWWINDOW:bounds();break;
  case WM_TIMER:
+  if(wp==2){if(!(GetAsyncKeyState(VK_LBUTTON)&0x8000)||!IsWindowVisible(h)){KillTimer(h,2);return 0;}POINT pt;if(GetCursorPos(&pt)){SetWindowPos(h,nullptr,pt.x-dragOffset.x,pt.y-dragOffset.y,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);}return 0;}
   if(!uiReady&&GetTickCount64()>deadline){initFail(L"Launcher interface did not initialize.",14);return 0;}
   if(!smoke&&uiReady){refresh();if(!IsWindow(h))return 0;static ULONGLONG gameCheck=0;if(GetTickCount64()>=gameCheck){gameCheck=GetTickCount64()+2000;bool old=gameRunning;gameRunning=isGameRunning();if(old&&!gameRunning){nextPoll=GetTickCount64();if(hiddenForGame){hiddenForGame=false;showWindow();}}}if(!child&&GetTickCount64()>=nextPoll){nextPoll=GetTickCount64()+60000;start(L"Poll");}sync();}return 0;
  case TRAYMSG:if(lp==WM_LBUTTONUP||lp==WM_LBUTTONDBLCLK||lp==NIN_BALLOONUSERCLICK){showWindow();return 0;}if(lp==WM_RBUTTONUP){POINT p;GetCursorPos(&p);HMENU menu=CreatePopupMenu();AppendMenuW(menu,MF_STRING,1,tr(L"Открыть ASTRALIS",L"Open ASTRALIS").c_str());AppendMenuW(menu,MF_STRING,3,tr(L"Проверить обновления",L"Check updates").c_str());AppendMenuW(menu,MF_STRING,2,tr(L"Выход",L"Exit").c_str());SetForegroundWindow(h);int cmd=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,h,nullptr);DestroyMenu(menu);if(cmd==1)showWindow();if(cmd==3)start(L"Check");if(cmd==2){if(!child||operation==L"Poll"){quitting=true;DestroyWindow(h);}else showWindow();}return 0;}break;
  case WM_CLOSE:closeRequest();return 0;
- case WM_DESTROY:KillTimer(h,1);trayIcon(false);PostQuitMessage(exitCode);return 0;
+ case WM_DESTROY:KillTimer(h,1);KillTimer(h,2);trayIcon(false);PostQuitMessage(exitCode);return 0;
  }
  return DefWindowProcW(h,m,wp,lp);
 }

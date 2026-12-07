@@ -12,7 +12,7 @@ try{
  Assert ($p.ExitCode -eq 0) 'Could not install previous version.'
  $exe=Join-Path $oldDir 'ASTRALIS_Launcher.exe'
  $oldHash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
- & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper -Installer $newSetup -InstallDirectory $oldDir -LogDirectory $root -ExpectedVersion '0.5.0' -RestartSmoke
+ & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $helper -Installer $newSetup -InstallDirectory $oldDir -LogDirectory $root -ExpectedVersion '0.5.5' -RestartSmoke
  $code=$LASTEXITCODE
  Get-Content -LiteralPath (Join-Path $root 'launcher-update.log') | Write-Host
  Assert ($code -eq 0) "Silent update helper failed: $code"
@@ -29,7 +29,7 @@ try{
  $code=$LASTEXITCODE
  Assert ($code -ne 0) 'Failure injection unexpectedly passed.'
  Assert ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -eq $newHash) 'Rollback changed working binary.'
- Assert ((Get-Content -LiteralPath (Join-Path $oldDir 'launcher-version.txt') -Raw).Trim() -eq '0.5.0') 'Rollback did not preserve the current version.'
+ Assert ((Get-Content -LiteralPath (Join-Path $oldDir 'launcher-version.txt') -Raw).Trim() -eq '0.5.5') 'Rollback did not preserve the current version.'
  $p=Start-Process -FilePath $exe -ArgumentList '--smoke-test' -Wait -PassThru
  Assert ($p.ExitCode -eq 0) 'Restored launcher failed to start.'
  Write-Host 'PASS: failed silent installation preserves a working launcher.'

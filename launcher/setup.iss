@@ -1,7 +1,7 @@
 [Setup]
 AppId=ASTRALIS.Launcher
 AppName=ASTRALIS Launcher
-AppVersion=0.5.0
+AppVersion=0.5.5
 AppMutex=Local\ASTRALIS_Launcher_v1
 DefaultDirName={localappdata}\Programs\ASTRALIS Launcher
 DefaultGroupName=ASTRALIS
@@ -19,6 +19,11 @@ RestartApplications=no
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+[InstallDelete]
+Type: files; Name: "{app}\ui\scene0.jpg"
+Type: files; Name: "{app}\ui\scene1.jpg"
+Type: files; Name: "{app}\ui\scene0.mp4"
+Type: files; Name: "{app}\ui\scene1.mp4"
 [Files]
 Source: "..\build\ASTRALIS_Launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\WebView2Loader.dll"; DestDir: "{app}"; Flags: ignoreversion

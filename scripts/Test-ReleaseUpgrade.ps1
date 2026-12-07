@@ -24,12 +24,12 @@ try{
   $code=$LASTEXITCODE
   if(Test-Path -LiteralPath $status){
    $lines=@(Get-Content -LiteralPath $status -Encoding UTF8)
-   if($code -eq 0 -and $lines.Count -ge 5 -and $lines[4] -eq '0.5.0'){$found=$true;break}
+   if($code -eq 0 -and $lines.Count -ge 5 -and $lines[4] -eq '0.5.5'){$found=$true;break}
    $lines | Write-Host
   }
   Start-Sleep -Seconds 5
  }
- Assert $found 'The released 0.4.2 updater did not detect the actual public 0.5.0 release.'
+ Assert $found 'The released 0.4.2 updater did not detect the actual public 0.5.5 release.'
  Write-Host 'PASS: old updater discovered new release without manual URL.'
  & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $oldUpdater -Mode LauncherInstall -Root $game -Status $status -LauncherVersion 0.4.2
  $code=$LASTEXITCODE
@@ -42,17 +42,17 @@ try{
  Write-Host 'PASS: old updater downloaded new release and verified SHA-256.'
  $oldHelper=Join-Path $root 'apply-previous.ps1'
  Copy-Item -LiteralPath (Join-Path $oldDir 'apply-update.ps1') -Destination $oldHelper
- & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $oldHelper -Installer $download -InstallDirectory $oldDir -LogDirectory $root -ExpectedVersion '0.5.0' -RestartSmoke
+ & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $oldHelper -Installer $download -InstallDirectory $oldDir -LogDirectory $root -ExpectedVersion '0.5.5' -RestartSmoke
  $code=$LASTEXITCODE
  Get-Content -LiteralPath (Join-Path $root 'launcher-update.log') | Write-Host
  Assert ($code -eq 0) "Previous released helper failed silent update: $code"
  Assert ((Get-Content -LiteralPath (Join-Path $root 'update-result.txt') -Raw) -eq 'success') 'Previous helper did not confirm successful restart.'
  $newHash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
  Assert ($oldHash -ne $newHash) 'Launcher binary did not change'
- Assert ($newHash -eq (Get-FileHash -LiteralPath 'build/ASTRALIS_Launcher.exe' -Algorithm SHA256).Hash) 'Installed launcher does not match 0.5.0 build'
+ Assert ($newHash -eq (Get-FileHash -LiteralPath 'build/ASTRALIS_Launcher.exe' -Algorithm SHA256).Hash) 'Installed launcher does not match 0.5.5 build'
  $p=Start-Process -FilePath $exe -ArgumentList '--smoke-test' -Wait -PassThru
  Assert ($p.ExitCode -eq 0) 'Upgraded launcher smoke test failed'
- Write-Host 'PASS: real release 0.4.2 -> 0.5.0 upgrade and launch smoke test.'
+ Write-Host 'PASS: real release 0.4.2 -> 0.5.5 upgrade and launch smoke test.'
 }finally{
  Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }

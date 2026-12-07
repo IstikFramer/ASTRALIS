@@ -30,46 +30,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'UI script syntax check failed' }
           node --check build/ui/village.js
           if ($LASTEXITCODE -ne 0) { throw 'UI script syntax check failed' }
-          curl.exe -fL --retry 3 --max-time 120 'https://www.peppercarrot.com/0_sources/0ther/wallpapers/hi-res/2023-04-26_Episode-38-The-Healer-landscape_by-David-Revoy.jpg' -o build/ui/scene0.jpg
-          if ($LASTEXITCODE -ne 0) { throw 'First landscape download failed' }
-          curl.exe -fL --retry 3 --max-time 120 'https://www.peppercarrot.com/0_sources/0ther/wallpapers/hi-res/2022-12-18_Point-of-View_by-David-Revoy.jpg' -o build/ui/scene1.jpg
-          if ($LASTEXITCODE -ne 0) { throw 'Second landscape download failed' }
-          foreach ($image in @('build/ui/scene0.jpg','build/ui/scene1.jpg')) {
-            $bytes=[IO.File]::ReadAllBytes((Resolve-Path $image))
-            if ($bytes.Length -lt 100000 -or $bytes[0] -ne 255 -or $bytes[1] -ne 216) { throw "Invalid landscape: $image" }
-          }
           curl.exe -fL --retry 3 --max-time 120 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -o build/MicrosoftEdgeWebview2Setup.exe
           if ($LASTEXITCODE -ne 0) { throw 'Runtime bootstrapper download failed' }
           $sig=Get-AuthenticodeSignature build/MicrosoftEdgeWebview2Setup.exe
           if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw 'Invalid Microsoft runtime signature' }
           Copy-Item launcher/updater.ps1,launcher/apply-update.ps1 build/
-          Set-Content build/launcher-version.txt '0.5.0' -Encoding ascii
-      - name: Produce and validate local cinematic media
+          Set-Content build/launcher-version.txt '0.5.5' -Encoding ascii
+      - name: Generate local ambient audio
         shell: pwsh
         run: |
-          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-            choco install ffmpeg -y --no-progress
-            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg install failed' }
-            $env:Path += ";C:\ProgramData\chocolatey\bin"
-          }
-          foreach ($n in 0,1) {
-            $filter = "scale=2560:1440:force_original_aspect_ratio=increase,crop=2560:1440,zoompan=z='1.02+0.05*(1-cos(2*PI*on/288))/2':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=288:s=1280x720:fps=24"
-            ffmpeg -hide_banner -loglevel error -y -i "build/ui/scene$n.jpg" -vf $filter -frames:v 288 -an -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p -movflags +faststart "build/ui/scene$n.mp4"
-            if ($LASTEXITCODE -ne 0) { throw "Video $n encode failed" }
-            ffmpeg -v error -i "build/ui/scene$n.mp4" -f null -
-            if ($LASTEXITCODE -ne 0) { throw "Video $n decode failed" }
-          }
           python scripts/Make-Ambient.py build/ui/ambient.wav
-          if ($LASTEXITCODE -ne 0) { throw 'Ambient soundtrack generation failed' }
-          ffmpeg -v error -i build/ui/ambient.wav -f null -
-          if ($LASTEXITCODE -ne 0) { throw 'Ambient soundtrack decode failed' }
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path build/ui/ambient.wav)) { throw 'Ambient soundtrack generation failed' }
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
       - name: Compile C++ launcher
         shell: cmd
         run: cl /nologo /std:c++17 /EHsc /O2 /MT /utf-8 /I.deps\Microsoft.Web.WebView2.1.0.2903.40\build\native\include launcher\main.cpp /Fe:build\ASTRALIS_Launcher.exe /link /SUBSYSTEM:WINDOWS ole32.lib shell32.lib user32.lib gdi32.lib uuid.lib dwmapi.lib advapi32.lib
-      - name: Smoke test WebView2 UI and loaded artwork
+      - name: Smoke test WebView2 civilization UI
         shell: pwsh
         run: |
           $p = Start-Process -FilePath (Resolve-Path build/ASTRALIS_Launcher.exe).Path -ArgumentList '--smoke-test' -Wait -PassThru
@@ -124,10 +102,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = 'launcher-v0.5.0'
+          $tag = 'launcher-v0.5.5'
           gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title 'ASTRALIS Launcher 0.5.0' --notes 'Начало ASTRALIS Civilization: процедурная 3D-диорама, рассвет и сумерки, сохранённый канал обновлений. Игровая симуляция ещё в разработке. / Civilization launcher preview.' --latest dist/ASTRALIS_Launcher_Setup.exe dist/ASTRALIS_Launcher_Portable.zip dist/SHA256SUMS.txt
+            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title 'ASTRALIS Launcher 0.5.5' --notes 'ASTRALIS Civilization: отдельная вкладка симуляции, исправлено перетаскивание и закрытие в трей. Старый игровой канал отключён. / Civilization-only launcher.' --latest dist/ASTRALIS_Launcher_Setup.exe dist/ASTRALIS_Launcher_Portable.zip dist/SHA256SUMS.txt
           } else {
             gh release upload $tag --repo $env:GITHUB_REPOSITORY --clobber dist/ASTRALIS_Launcher_Setup.exe dist/ASTRALIS_Launcher_Portable.zip dist/SHA256SUMS.txt
           }
