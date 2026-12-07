@@ -19,7 +19,7 @@
 namespace fs=std::filesystem;
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Callback;
-static constexpr wchar_t VERSION[]=L"0.4.2";
+static constexpr wchar_t VERSION[]=L"0.5.0";
 static constexpr wchar_t ORIGIN[]=L"https://astralis.local/";
 static constexpr UINT TRAYMSG=WM_APP+10,SHOWMSG=WM_APP+11;
 static UINT taskbarCreated=0;

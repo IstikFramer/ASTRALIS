@@ -28,6 +28,8 @@ jobs:
           Copy-Item launcher/ui/* build/ui/
           node --check build/ui/app.js
           if ($LASTEXITCODE -ne 0) { throw 'UI script syntax check failed' }
+          node --check build/ui/village.js
+          if ($LASTEXITCODE -ne 0) { throw 'UI script syntax check failed' }
           curl.exe -fL --retry 3 --max-time 120 'https://www.peppercarrot.com/0_sources/0ther/wallpapers/hi-res/2023-04-26_Episode-38-The-Healer-landscape_by-David-Revoy.jpg' -o build/ui/scene0.jpg
           if ($LASTEXITCODE -ne 0) { throw 'First landscape download failed' }
           curl.exe -fL --retry 3 --max-time 120 'https://www.peppercarrot.com/0_sources/0ther/wallpapers/hi-res/2022-12-18_Point-of-View_by-David-Revoy.jpg' -o build/ui/scene1.jpg
@@ -41,7 +43,7 @@ jobs:
           $sig=Get-AuthenticodeSignature build/MicrosoftEdgeWebview2Setup.exe
           if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw 'Invalid Microsoft runtime signature' }
           Copy-Item launcher/updater.ps1,launcher/apply-update.ps1 build/
-          Set-Content build/launcher-version.txt '0.4.2' -Encoding ascii
+          Set-Content build/launcher-version.txt '0.5.0' -Encoding ascii
       - name: Produce and validate local cinematic media
         shell: pwsh
         run: |
@@ -122,15 +124,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = 'launcher-v0.4.2'
+          $tag = 'launcher-v0.5.0'
           gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title 'ASTRALIS Launcher 0.4.2' --notes 'Подготовка запуска ASTRALIS: сворачивание клиента во время игры, возврат после выхода, передача языка, проверка диска и ошибок запуска. / Game launch handoff and startup checks.' --latest dist/ASTRALIS_Launcher_Setup.exe dist/ASTRALIS_Launcher_Portable.zip dist/SHA256SUMS.txt
+            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title 'ASTRALIS Launcher 0.5.0' --notes 'Начало ASTRALIS Civilization: процедурная 3D-диорама, рассвет и сумерки, сохранённый канал обновлений. Игровая симуляция ещё в разработке. / Civilization launcher preview.' --latest dist/ASTRALIS_Launcher_Setup.exe dist/ASTRALIS_Launcher_Portable.zip dist/SHA256SUMS.txt
           } else {
             gh release upload $tag --repo $env:GITHUB_REPOSITORY --clobber dist/ASTRALIS_Launcher_Setup.exe dist/ASTRALIS_Launcher_Portable.zip dist/SHA256SUMS.txt
           }
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release publication failed' }
-      - name: Verify real upgrade from public launcher 0.4.1
+      - name: Verify real upgrade from public launcher 0.4.2
         shell: powershell
         run: ./scripts/Test-ReleaseUpgrade.ps1
       - name: Verify measured streaming download from published release
