@@ -9,7 +9,7 @@ const DARK = Color("#0c171e")
 const LINE = Color("#344c53")
 const RED = Color("#f5a69c")
 
-var store: RefCounted
+var store: Store
 var profile: Dictionary = {}
 var language: String = "ru"
 var page: String = ""
@@ -21,7 +21,6 @@ var smoke: bool = false
 var smoke_path: String = ""
 var smoke_dir: String = ""
 var settings := ConfigFile.new()
-var transitioning: bool = false
 
 func _ready() -> void:
     var args: PackedStringArray = OS.get_cmdline_args() + OS.get_cmdline_user_args()
