@@ -134,6 +134,13 @@ jobs:
           if (!$log.Contains('Game building done!') -or (!$shutdownHang -and $p.ExitCode -ne 0)) { throw "Game cook failed: $($p.ExitCode)" }
           $exe = Get-Item flax/Output/Windows/ASTRALIS.exe -ErrorAction Stop
           if ($exe.Length -lt 1024 -or !(Test-Path flax/Output/Windows/Content/AssetsCache.dat) -or !(Get-ChildItem flax/Output/Windows/Content -Filter '*.flaxpac' -File)) { throw 'Cooked game output is incomplete' }
+      - name: Preserve unverified PC test candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASTRALIS-0.1.0-PC-test-UNVERIFIED
+          path: flax/Output/Windows/
+          if-no-files-found: error
+          retention-days: 7
       - name: Test cooked game startup and profile persistence
         shell: pwsh
         run: |
@@ -141,7 +148,18 @@ jobs:
           $stdout=Join-Path $env:RUNNER_TEMP 'flax-player.log'
           $stderr=Join-Path $env:RUNNER_TEMP 'flax-player-error.log'
           $p=Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -ArgumentList '-std -headless -mute -null -astralis-smoke' -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
-          if (!$p.WaitForExit(90000)) { $p.Kill(); throw 'Flax player smoke test timed out' }
+          if (!$p.WaitForExit(90000)) {
+            Get-Process -Id $p.Id -ErrorAction SilentlyContinue | Select-Object Id,CPU,MainWindowTitle,Responding | Format-List
+            $p.Kill()
+            $p.WaitForExit()
+            Get-Content $stdout,$stderr -ErrorAction SilentlyContinue | Write-Host
+            Get-ChildItem (Join-Path $env:LOCALAPPDATA 'ASTRALIS') -Filter 'Log_*.txt' -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+              Write-Host $_.FullName
+              Get-Content $_.FullName -Tail 100 | Write-Host
+              Copy-Item $_.FullName (Join-Path $env:RUNNER_TEMP ('flax-player-'+$_.Name+'.log')) -Force
+            }
+            throw 'Flax player smoke test timed out; PC candidate is unverified'
+          }
           Get-Content $stdout,$stderr | Write-Host
           if ($p.ExitCode -ne 0 -or !(Select-String -Path $stdout,$stderr -Pattern 'ASTRALIS_FLAX_READY' -SimpleMatch -Quiet)) { throw 'Flax runtime/profile smoke test failed' }
       - name: Prepare launcher-compatible game manifest
