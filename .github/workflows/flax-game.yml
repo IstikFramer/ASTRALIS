@@ -98,14 +98,42 @@ jobs:
         run: |
           $project = (Resolve-Path flax).Path
           $editor = (Resolve-Path engine/Binaries/Editor/Win64/Development/FlaxEditor.exe).Path
+          # A new runner must not reuse a success marker from an earlier cook.
+          Remove-Item flax/Logs,flax/Output -Recurse -Force -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath $editor -ArgumentList ('-std -headless -mute -null -project "' + $project + '" -build "Release.Windows"') -PassThru -NoNewWindow
-          if (!$p.WaitForExit(3600000)) { $p.Kill(); throw 'Game cook timed out' }
-          if ($p.ExitCode -ne 0) {
-            Get-ChildItem flax/Logs -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName -Tail 220 | Write-Host }
-            throw "Game cook failed: $($p.ExitCode)"
+          $deadline = (Get-Date).AddMinutes(20)
+          $doneAt = $null
+          $shutdownHang = $false
+          function Read-CookLog {
+            $log = Get-ChildItem flax/Logs -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+            if ($log) { return [string](Get-Content $log.FullName -Raw -ErrorAction SilentlyContinue) }
+            return ''
           }
-          $exe = Get-ChildItem flax/Output/Windows -File -Filter ASTRALIS.exe -Recurse | Select-Object -First 1
-          if (!$exe) { throw 'Expected ASTRALIS.exe not produced' }
+          while (!$p.HasExited) {
+            $log = Read-CookLog
+            if (!$doneAt -and $log.Contains('Game building done!')) { $doneAt = Get-Date; Write-Host 'Flax reports successful cooking; waiting for editor shutdown.' }
+            if ($doneAt -and ((Get-Date) - $doneAt).TotalSeconds -gt 30) {
+              if ($log.Contains('Editor exit') -and $log.Contains("Cannot cancel 'GPU Async Task UploadTexture")) {
+                Write-Warning 'Known null-GPU editor shutdown hang after successful cook; stopping editor. Runtime test remains mandatory.'
+                $p.Kill()
+                $p.WaitForExit()
+                $shutdownHang = $true
+                break
+              }
+            }
+            if ((Get-Date) -gt $deadline) {
+              $p.Kill()
+              $p.WaitForExit()
+              Write-Host (Read-CookLog)
+              throw 'Game cook or editor shutdown timed out without the known success/shutdown signature'
+            }
+            Start-Sleep -Seconds 2
+          }
+          $log = Read-CookLog
+          Write-Host (($log -split '\r?\n' | Select-Object -Last 100) -join "\n")
+          if (!$log.Contains('Game building done!') -or (!$shutdownHang -and $p.ExitCode -ne 0)) { throw "Game cook failed: $($p.ExitCode)" }
+          $exe = Get-Item flax/Output/Windows/ASTRALIS.exe -ErrorAction Stop
+          if ($exe.Length -lt 1024 -or !(Test-Path flax/Output/Windows/Content/AssetsCache.dat) -or !(Get-ChildItem flax/Output/Windows/Content -Filter '*.flaxpac' -File)) { throw 'Cooked game output is incomplete' }
       - name: Test cooked game startup and profile persistence
         shell: pwsh
         run: |
