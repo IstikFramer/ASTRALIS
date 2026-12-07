@@ -267,7 +267,7 @@ internal sealed class ProfileStore
         string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
         try
         {
-            File.WriteAllLines(temp,new[]{p.Uid,p.Name,p.English?"en":"ru"},new UTF8Encoding(false));
+            File.WriteAllLines(temp,new[]{p.Uid,p.Name,p.English?"en":"ru"});
             if(File.Exists(path))File.Replace(temp,path,path+".bak");else File.Move(temp,path);
         }
         finally{if(File.Exists(temp))File.Delete(temp);}
